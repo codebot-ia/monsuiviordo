@@ -471,6 +471,76 @@ export function momentsDePosologie(posologie) {
   return trouves.length ? trouves : ["journee"];
 }
 
+const MOTIF_PAR_MOIS = /\bpar\s+mois\b|\btous\s+les\s+mois\b/i;
+const MOTIF_FOIS_PAR_SEMAINE = /\b(\d+|une?|deux|trois|quatre|cinq|six)\s*(?:fois|prises?)\s*(?:par|\/)\s*semaine/i;
+const MOTIF_PAR_SEMAINE = /\bpar\s+semaine\b/i;
+const MOTIF_TOUTES_SEMAINES = /\btoutes?\s+les\s+(\d+|une?|deux|trois|quatre|cinq|six)\s+semaines/i;
+const MOTIF_TOUS_JOURS = /\btous\s+les\s+(\d+|une?|deux|trois|quatre|cinq|six)\s+jours\b/i;
+
+function nombreEnChiffres(brut) {
+  const nombre = NOMBRES_LETTRES[String(brut || "").toLowerCase()] || Number.parseInt(brut, 10);
+  return Number.isFinite(nombre) && nombre > 0 ? nombre : null;
+}
+
+/**
+ * Cadence des prises annoncée par une posologie, quand elle n'est pas
+ * quotidienne : « 1 ampoule par mois » donne une prise mensuelle, « 2 fois par
+ * semaine » une prise tous les 3 jours. Rend null quand le texte ne parle que
+ * de la journée, ou d'une durée (« pendant 1 mois » n'est pas une cadence).
+ * La cadence se compte depuis le début du traitement.
+ */
+export function cadencePrises(posologie) {
+  const texte = String(posologie || "");
+  if (MOTIF_PAR_MOIS.test(texte)) return { periode: "mois" };
+  const foisSemaine = texte.match(MOTIF_FOIS_PAR_SEMAINE);
+  if (foisSemaine) {
+    const nombre = nombreEnChiffres(foisSemaine[1]);
+    if (nombre) return { jours: Math.max(1, Math.floor(7 / nombre)) };
+  }
+  if (MOTIF_PAR_SEMAINE.test(texte)) return { jours: 7 };
+  const semaines = texte.match(MOTIF_TOUTES_SEMAINES);
+  if (semaines) {
+    const nombre = nombreEnChiffres(semaines[1]);
+    if (nombre) return { jours: 7 * nombre };
+  }
+  const jours = texte.match(MOTIF_TOUS_JOURS);
+  if (jours) {
+    const nombre = nombreEnChiffres(jours[1]);
+    if (nombre) return { jours: nombre };
+  }
+  return null;
+}
+
+/** Cadence en clair, pour l'aide de la saisie. */
+export function libelleCadence(cadence) {
+  if (!cadence) return "";
+  if (cadence.periode === "mois") return "une fois par mois, le même jour du mois que le début";
+  if (cadence.jours <= 1) return "tous les jours";
+  return `tous les ${cadence.jours} jours à partir du début`;
+}
+
+/**
+ * Vrai si une prise est due ce jour-là d'après la cadence de la posologie.
+ * Une posologie quotidienne (ou sans cadence lisible) laisse passer tous les
+ * jours ; une prise mensuelle tombe le même jour du mois que le début, et le
+ * dernier jour des mois trop courts quand le début est un 29, 30 ou 31.
+ */
+export function priseDueLe(medicament, jour) {
+  const cadence = cadencePrises(medicament && medicament.posologie);
+  if (!cadence) return true;
+  if (!jour || !medicament.debut || jour < medicament.debut) return false;
+  if (cadence.periode === "mois") {
+    const debut = depuisISO(medicament.debut);
+    const date = depuisISO(jour);
+    if (date.getDate() === debut.getDate()) return true;
+    const finDeMois = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+    return debut.getDate() > finDeMois && date.getDate() === finDeMois;
+  }
+  const ecart = Math.round((depuisISO(jour) - depuisISO(medicament.debut)) / MS_PAR_JOUR);
+  return ecart >= 0 && ecart % cadence.jours === 0;
+}
+
+
 /** « matin et soir », « matin, midi et soir ». */
 export function momentsEnClair(moments) {
   const libelles = (moments || []).map((moment) => libelleMoment(moment).toLowerCase());
@@ -519,6 +589,7 @@ export function prisesDuJour(maladies, jour) {
   (maladies || []).forEach((maladie) => {
     (maladie.medicaments || []).forEach((medicament) => {
       if (!actifLe(medicament, jour)) return;
+      if (!priseDueLe(medicament, jour)) return;
       momentsDePosologie(medicament.posologie).forEach((moment) => {
         prises.push({
           cle: `${medicament.id}|${moment}`,
@@ -533,6 +604,20 @@ export function prisesDuJour(maladies, jour) {
     });
   });
   return prises.sort((a, b) => ORDRE_MOMENTS.indexOf(a.moment) - ORDRE_MOMENTS.indexOf(b.moment));
+}
+
+/**
+ * Première journée qui porte au moins une prise à partir de `depuis` : sert à
+ * dire au patient quand revient une prise mensuelle ou espacée. Rend null
+ * quand aucune prise n'est à venir dans l'horizon (traitements terminés).
+ */
+export function prochaineJourneeDePrise(maladies, depuis, horizon = 62) {
+  for (let ecart = 0; ecart <= horizon; ecart += 1) {
+    const jour = ajouterJours(depuis, ecart);
+    const prises = prisesDuJour(maladies, jour);
+    if (prises.length) return { jour, prises };
+  }
+  return null;
 }
 
 /** Résumé textuel de l'état général, pour l'en-tête. */

@@ -25,6 +25,9 @@ import {
   momentsNommes,
   momentsEnClair,
   nombrePrisesParJour,
+  cadencePrises,
+  libelleCadence,
+  prochaineJourneeDePrise,
   completerPosologie,
   resumer
 } from "./logique.js";
@@ -443,6 +446,25 @@ function libelleJourLong(jour) {
   return texte.charAt(0).toUpperCase() + texte.slice(1);
 }
 
+/** Message d'une journée sans prise : dit quand revient la suivante. */
+function texteJourVide() {
+  const vide = document.createElement("p");
+  vide.className = "jour__vide";
+  if (!etat.maladies.length) {
+    vide.textContent = "Ajoutez un traitement et ses médicaments depuis la vue Traitements.";
+    return vide;
+  }
+  const prochaine = prochaineJourneeDePrise(etat.maladies, jourAffiche);
+  if (!prochaine) {
+    vide.textContent = "Aucune prise ce jour : aucun médicament démarré ne couvre cette date.";
+    return vide;
+  }
+  const noms = [...new Set(prochaine.prises.map((prise) => prise.nom))];
+  const jourLong = libelleJourLong(prochaine.jour);
+  vide.textContent = `Aucune prise ce jour. Prochaine prise le ${jourLong.charAt(0).toLowerCase()}${jourLong.slice(1)} : ${noms.join(", ")}.`;
+  return vide;
+}
+
 function rendreJour() {
   const aujourdHui = aujourdHuiISO();
   const prises = prisesDuJour(etat.maladies, jourAffiche);
@@ -458,12 +480,7 @@ function rendreJour() {
 
   elements.jourCorps.replaceChildren();
   if (!prises.length) {
-    const vide = document.createElement("p");
-    vide.className = "jour__vide";
-    vide.textContent = etat.maladies.length
-      ? "Aucune prise ce jour : aucun médicament démarré ne couvre cette date."
-      : "Ajoutez un traitement et ses médicaments depuis la vue Traitements.";
-    elements.jourCorps.appendChild(vide);
+    elements.jourCorps.appendChild(texteJourVide());
     return;
   }
 
@@ -622,6 +639,8 @@ function majAideMoments() {
   } else if (annoncees !== coches.length) {
     aide = `La posologie annonce ${annoncees} prise${annoncees > 1 ? "s" : ""} par jour, ${coches.length} moment${coches.length > 1 ? "s" : ""} coché${coches.length > 1 ? "s" : ""}.`;
   }
+  const cadence = cadencePrises(posologie);
+  if (cadence) aide = `${aide ? `${aide} ` : ""}Cadence : ${libelleCadence(cadence)}.`;
   elements.aideMoments.textContent = aide;
 }
 
