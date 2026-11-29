@@ -27,6 +27,7 @@ import {
   nombrePrisesParJour,
   cadencePrises,
   libelleCadence,
+  extraireDuree,
   prochaineJourneeDePrise,
   completerPosologie,
   resumer
@@ -60,6 +61,7 @@ const elements = {
   rubanJours: document.getElementById("ruban-jours"),
   jourCorps: document.getElementById("jour-corps"),
   boutonAujourdhui: document.getElementById("bouton-aujourdhui"),
+  champJour: document.getElementById("champ-jour"),
   notifications: document.getElementById("notifications"),
   boutonImprimerTout: document.getElementById("bouton-imprimer-tout"),
   boutonNouvelleMaladie: document.getElementById("bouton-nouvelle-maladie"),
@@ -92,6 +94,7 @@ let etat = charger();
 let maladieCible = null; // id de la maladie en cours d'édition
 let maladieRenommee = null; // id de la maladie dont on modifie le nom
 let medicamentCible = null; // id du médicament en cours d'édition (null = ajout)
+let dureeRegleeALaMain = false;
 let invitationInstallation = null;
 let chargementTesseract = null;
 let suppressionArmee = null; // clé du bouton « Supprimer » déjà cliqué une fois
@@ -474,7 +477,8 @@ function rendreJour() {
   elements.jourCompte.textContent = prises.length
     ? `${faites} sur ${prises.length} prise${prises.length > 1 ? "s" : ""}`
     : etat.maladies.length ? "aucune prise prévue" : "aucun traitement suivi";
-  elements.boutonAujourdhui.hidden = jourAffiche === aujourdHui;
+  elements.champJour.value = jourAffiche;
+  elements.boutonAujourdhui.toggleAttribute("data-masque", jourAffiche === aujourdHui);
 
   rendreRuban(aujourdHui);
 
@@ -587,6 +591,23 @@ function changerJour(nouveau) {
   rendreJour();
 }
 
+// Le champ de date ne se voit pas : sur ordinateur, son clic n'ouvre pas le
+// calendrier tout seul, il faut le demander. Sur téléphone, le navigateur
+// ouvre le sien, et le redemander le refermerait.
+elements.champJour.addEventListener("click", () => {
+  if (typeof elements.champJour.showPicker !== "function") return;
+  if (!window.matchMedia("(pointer: fine)").matches) return;
+  try {
+    elements.champJour.showPicker();
+  } catch (erreur) {
+    console.warn("Calendrier non ouvert", erreur);
+  }
+});
+
+elements.champJour.addEventListener("change", () => {
+  if (elements.champJour.value) changerJour(elements.champJour.value);
+});
+
 /* ------------------------------------------------------------------ dialogues */
 
 function ouvrirDialogueMaladie(idMaladie = null) {
@@ -625,6 +646,7 @@ function posologieEnSaisie() {
  */
 function majAideMoments() {
   const posologie = posologieEnSaisie();
+  const duree = extraireDuree(posologie);
   const nommes = momentsNommes(posologie);
   const coches = momentsCoches();
   const annoncees = nombrePrisesParJour(posologie);
@@ -641,6 +663,7 @@ function majAideMoments() {
   }
   const cadence = cadencePrises(posologie);
   if (cadence) aide = `${aide ? `${aide} ` : ""}Cadence : ${libelleCadence(cadence)}.`;
+  if (duree) aide = `${aide ? `${aide} ` : ""}Durée lue dans la posologie : ${duree} jours.`;
   elements.aideMoments.textContent = aide;
 }
 
@@ -653,6 +676,10 @@ function preparerMoments() {
 }
 
 elements.formulaireMedicament.addEventListener("input", (evenement) => {
+  if (evenement.target.name === "dureeJours") {
+    dureeRegleeALaMain = true;
+    return;
+  }
   if (evenement.target.name !== "posologie") return;
   const nommes = momentsNommes(posologieEnSaisie());
   if (nommes.length) {
@@ -660,8 +687,21 @@ elements.formulaireMedicament.addEventListener("input", (evenement) => {
       coche.checked = nommes.includes(coche.value);
     });
   }
+  appliquerDureeLue();
   majAideMoments();
 });
+
+/**
+ * « pendant 6 mois » écrit dans la posologie remplit la durée du traitement,
+ * tant que la personne n'a pas réglé ce champ elle-même : la durée annoncée
+ * dans le texte et le calendrier des prises ne divergent plus.
+ */
+function appliquerDureeLue() {
+  if (dureeRegleeALaMain) return;
+  const duree = extraireDuree(posologieEnSaisie());
+  if (!duree) return;
+  elements.formulaireMedicament.elements.dureeJours.value = duree;
+}
 
 elements.formulaireMedicament.addEventListener("change", (evenement) => {
   if (evenement.target.name === "sansFin") {
@@ -693,6 +733,7 @@ function ouvrirDialogueMedicament(idMaladie, idMedicament) {
   if (!maladie) return;
   maladieCible = idMaladie;
   medicamentCible = idMedicament || null;
+  dureeRegleeALaMain = false;
   elements.formulaireMedicament.reset();
 
   if (medicamentCible) {
@@ -1165,6 +1206,19 @@ elements.listeAnalyse.addEventListener("click", (evenement) => {
   const ligne = retirer.closest(".ligne-analyse");
   if (ligne) ligne.remove();
   majBoutonAnalyse();
+});
+
+elements.listeAnalyse.addEventListener("input", (evenement) => {
+  const ligne = evenement.target.closest(".ligne-analyse");
+  const champDuree = ligne && ligne.querySelector('[data-champ="dureeJours"]');
+  if (!champDuree) return;
+  if (evenement.target.dataset.champ === "dureeJours") {
+    champDuree.dataset.regleeALaMain = "oui";
+    return;
+  }
+  if (evenement.target.dataset.champ !== "posologie" || champDuree.dataset.regleeALaMain) return;
+  const duree = extraireDuree(evenement.target.value);
+  if (duree) champDuree.value = duree;
 });
 
 elements.listeAnalyse.addEventListener("change", (evenement) => {
