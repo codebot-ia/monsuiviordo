@@ -30,7 +30,7 @@
     </script>
     <link rel="preload" href="./assets/polices/plex-sans-400.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="./assets/polices/plex-sans-500.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="./assets/style.css?v=1.17.1">
+    <link rel="stylesheet" href="./assets/style.css?v=1.18.1">
   </head>
   <body>
     <svg xmlns="http://www.w3.org/2000/svg" class="sprite-icones" aria-hidden="true" focusable="false">
@@ -118,11 +118,12 @@
           <div class="jour__entete">
             <p id="jour-date" class="jour__date"></p>
             <p id="jour-compte" class="jour__compte" aria-live="polite"></p>
+            <input id="champ-jour" class="jour__date-choix" type="date" aria-label="Choisir un jour">
           </div>
           <button type="button" class="bouton bouton--discret jour__fleche" data-action="jour-suivant" aria-label="Jour suivant">
             <icone-tabler nom="fleche-droite" taille="18"></icone-tabler>
           </button>
-          <bouton-action id="bouton-aujourdhui" icone="calendrier" variante="discret" action="jour-aujourdhui" libelle="Aujourd'hui" hidden></bouton-action>
+          <bouton-action id="bouton-aujourdhui" class="jour__retour" icone="calendrier" variante="discret" action="jour-aujourdhui" libelle="Aujourd'hui"></bouton-action>
         </div>
         <ol id="ruban-jours" class="ruban" aria-label="Jours"></ol>
         <div id="jour-corps" class="jour__corps"></div>
@@ -150,7 +151,7 @@
         Aucune donnée ne quitte cet appareil : pas de compte, pas de serveur. Pensez à sauvegarder
         régulièrement, un nettoyage du navigateur efface le stockage local.
       </p>
-      <p class="pied__version" id="version-pied">Version 1.17.1<span id="mention-preprod" hidden></span></p>
+      <p class="pied__version" id="version-pied">Version 1.18.1<span id="mention-preprod" hidden></span></p>
     </footer>
 
     <dialog id="dialogue-maladie" class="dialogue" aria-labelledby="titre-dialogue-maladie">
@@ -317,6 +318,6 @@
 
     <div id="notifications" class="notifications" role="status" aria-live="polite"></div>
 
-    <script type="module" src="./assets/app.js?v=1.17.1"></script>
+    <script type="module" src="./assets/app.js?v=1.18.1"></script>
   </body>
 </html>

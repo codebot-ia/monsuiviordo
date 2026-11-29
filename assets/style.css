@@ -317,6 +317,16 @@ icone-tabler { display: contents; }
   border-radius: var(--rayon-carte);
 }
 
+/* Traitement ou médicament qui vient d'être créé : un liseré d'accent qui
+   s'efface, pour retrouver l'élément dans une liste longue. */
+@keyframes signalement {
+  0% { box-shadow: 0 0 0 3px var(--accent); }
+  65% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 55%, transparent); }
+  100% { box-shadow: 0 0 0 3px transparent; }
+}
+
+.est-nouveau { animation: signalement 2.6s ease-out both; }
+
 .carte__entete { position: relative; }
 
 .carte__titre-ligne { font-size: inherit; font-weight: inherit; }
@@ -1147,7 +1157,27 @@ svg.vide__icone { display: block; margin: 0 auto var(--e4); color: var(--texte-m
 .jour { display: grid; gap: var(--e5); }
 
 .jour__barre { display: flex; align-items: center; gap: var(--e2); }
-.jour__entete { flex: 1 1 auto; min-width: 0; display: grid; justify-items: center; gap: 1px; text-align: center; }
+.jour__entete { flex: 1 1 auto; min-width: 0; display: grid; justify-items: center; gap: 1px; text-align: center; position: relative; }
+/* Le titre du jour ouvre le calendrier du système : on saute loin sans
+   enchaîner les flèches. Le champ reste invisible, sa zone couvre l'en-tête. */
+.jour__date-choix {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  opacity: 0;
+  font: inherit;
+  cursor: pointer;
+}
+/* Le retour à aujourd'hui garde sa place une fois caché : les flèches ne
+   sautent plus d'un côté à l'autre quand on quitte le jour même. L'état passe
+   par un attribut : bouton-action recopie la classe de son hôte dans le bouton
+   monté, une classe resterait collée au bouton d'un rendu à l'autre. */
+.jour__retour[data-masque] .bouton { visibility: hidden; }
 .jour__date { font-size: var(--tlg); font-weight: 500; letter-spacing: -0.01em; }
 .jour__compte { font-size: var(--tsm); color: var(--texte-doux); font-variant-numeric: tabular-nums; }
 .jour__fleche { flex: none; width: 34px; height: 34px; padding: 0; justify-content: center; }

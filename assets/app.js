@@ -25,6 +25,10 @@ import {
   momentsNommes,
   momentsEnClair,
   nombrePrisesParJour,
+  cadencePrises,
+  libelleCadence,
+  extraireDuree,
+  prochaineJourneeDePrise,
   completerPosologie,
   resumer
 } from "./logique.js";
@@ -57,6 +61,7 @@ const elements = {
   rubanJours: document.getElementById("ruban-jours"),
   jourCorps: document.getElementById("jour-corps"),
   boutonAujourdhui: document.getElementById("bouton-aujourdhui"),
+  champJour: document.getElementById("champ-jour"),
   notifications: document.getElementById("notifications"),
   boutonImprimerTout: document.getElementById("bouton-imprimer-tout"),
   boutonNouvelleMaladie: document.getElementById("bouton-nouvelle-maladie"),
@@ -89,6 +94,7 @@ let etat = charger();
 let maladieCible = null; // id de la maladie en cours d'édition
 let maladieRenommee = null; // id de la maladie dont on modifie le nom
 let medicamentCible = null; // id du médicament en cours d'édition (null = ajout)
+let dureeRegleeALaMain = false;
 let invitationInstallation = null;
 let chargementTesseract = null;
 let suppressionArmee = null; // clé du bouton « Supprimer » déjà cliqué une fois
@@ -443,6 +449,25 @@ function libelleJourLong(jour) {
   return texte.charAt(0).toUpperCase() + texte.slice(1);
 }
 
+/** Message d'une journée sans prise : dit quand revient la suivante. */
+function texteJourVide() {
+  const vide = document.createElement("p");
+  vide.className = "jour__vide";
+  if (!etat.maladies.length) {
+    vide.textContent = "Ajoutez un traitement et ses médicaments depuis la vue Traitements.";
+    return vide;
+  }
+  const prochaine = prochaineJourneeDePrise(etat.maladies, jourAffiche);
+  if (!prochaine) {
+    vide.textContent = "Aucune prise ce jour : aucun médicament démarré ne couvre cette date.";
+    return vide;
+  }
+  const noms = [...new Set(prochaine.prises.map((prise) => prise.nom))];
+  const jourLong = libelleJourLong(prochaine.jour);
+  vide.textContent = `Aucune prise ce jour. Prochaine prise le ${jourLong.charAt(0).toLowerCase()}${jourLong.slice(1)} : ${noms.join(", ")}.`;
+  return vide;
+}
+
 function rendreJour() {
   const aujourdHui = aujourdHuiISO();
   const prises = prisesDuJour(etat.maladies, jourAffiche);
@@ -452,18 +477,14 @@ function rendreJour() {
   elements.jourCompte.textContent = prises.length
     ? `${faites} sur ${prises.length} prise${prises.length > 1 ? "s" : ""}`
     : etat.maladies.length ? "aucune prise prévue" : "aucun traitement suivi";
-  elements.boutonAujourdhui.hidden = jourAffiche === aujourdHui;
+  elements.champJour.value = jourAffiche;
+  elements.boutonAujourdhui.toggleAttribute("data-masque", jourAffiche === aujourdHui);
 
   rendreRuban(aujourdHui);
 
   elements.jourCorps.replaceChildren();
   if (!prises.length) {
-    const vide = document.createElement("p");
-    vide.className = "jour__vide";
-    vide.textContent = etat.maladies.length
-      ? "Aucune prise ce jour : aucun médicament démarré ne couvre cette date."
-      : "Ajoutez un traitement et ses médicaments depuis la vue Traitements.";
-    elements.jourCorps.appendChild(vide);
+    elements.jourCorps.appendChild(texteJourVide());
     return;
   }
 
@@ -545,10 +566,47 @@ function changerVue(nouvelle) {
   appliquerVue();
 }
 
+/**
+ * Amène l'utilisateur sur le traitement qu'il vient de créer : la vue
+ * Traitements s'ouvre, la carte est dépliée, centrée et signalée quelques
+ * secondes. Sans ça, un ajout lancé depuis la vue du jour laisse l'écran
+ * inchangé et l'utilisateur croit que rien n'a été enregistré.
+ */
+function revelerTraitement(idMaladie, ligne = null) {
+  cartesOuvertes.add(idMaladie);
+  changerVue("suivi");
+  rendre();
+  const carte = elements.contenu.querySelector(`[data-maladie="${idMaladie}"]`);
+  if (!carte) return;
+  const cible = (ligne && carte.querySelector(`[data-medicament="${ligne}"]`)) || carte;
+  cible.scrollIntoView({ block: "center", behavior: "smooth" });
+  cible.classList.add("est-nouveau");
+  window.setTimeout(() => cible.classList.remove("est-nouveau"), 2600);
+  const bascule = carte.querySelector(".carte__bascule");
+  if (bascule) bascule.focus({ preventScroll: true });
+}
+
 function changerJour(nouveau) {
   jourAffiche = nouveau;
   rendreJour();
 }
+
+// Le champ de date ne se voit pas : sur ordinateur, son clic n'ouvre pas le
+// calendrier tout seul, il faut le demander. Sur téléphone, le navigateur
+// ouvre le sien, et le redemander le refermerait.
+elements.champJour.addEventListener("click", () => {
+  if (typeof elements.champJour.showPicker !== "function") return;
+  if (!window.matchMedia("(pointer: fine)").matches) return;
+  try {
+    elements.champJour.showPicker();
+  } catch (erreur) {
+    console.warn("Calendrier non ouvert", erreur);
+  }
+});
+
+elements.champJour.addEventListener("change", () => {
+  if (elements.champJour.value) changerJour(elements.champJour.value);
+});
 
 /* ------------------------------------------------------------------ dialogues */
 
@@ -562,7 +620,7 @@ function ouvrirDialogueMaladie(idMaladie = null) {
   if (valider) valider.setAttribute("libelle", maladie ? "Enregistrer" : "Créer");
   if (maladie) elements.formulaireMaladie.elements.nom.value = maladie.nom;
   elements.dialogueMaladie.showModal();
-  elements.formulaireMaladie.elements.nom.focus();
+  elements.dialogueMaladie.focus();
 }
 
 /* ------------------------------------------------------- moments de la saisie */
@@ -588,6 +646,7 @@ function posologieEnSaisie() {
  */
 function majAideMoments() {
   const posologie = posologieEnSaisie();
+  const duree = extraireDuree(posologie);
   const nommes = momentsNommes(posologie);
   const coches = momentsCoches();
   const annoncees = nombrePrisesParJour(posologie);
@@ -602,6 +661,9 @@ function majAideMoments() {
   } else if (annoncees !== coches.length) {
     aide = `La posologie annonce ${annoncees} prise${annoncees > 1 ? "s" : ""} par jour, ${coches.length} moment${coches.length > 1 ? "s" : ""} coché${coches.length > 1 ? "s" : ""}.`;
   }
+  const cadence = cadencePrises(posologie);
+  if (cadence) aide = `${aide ? `${aide} ` : ""}Cadence : ${libelleCadence(cadence)}.`;
+  if (duree) aide = `${aide ? `${aide} ` : ""}Durée lue dans la posologie : ${duree} jours.`;
   elements.aideMoments.textContent = aide;
 }
 
@@ -614,6 +676,10 @@ function preparerMoments() {
 }
 
 elements.formulaireMedicament.addEventListener("input", (evenement) => {
+  if (evenement.target.name === "dureeJours") {
+    dureeRegleeALaMain = true;
+    return;
+  }
   if (evenement.target.name !== "posologie") return;
   const nommes = momentsNommes(posologieEnSaisie());
   if (nommes.length) {
@@ -621,8 +687,21 @@ elements.formulaireMedicament.addEventListener("input", (evenement) => {
       coche.checked = nommes.includes(coche.value);
     });
   }
+  appliquerDureeLue();
   majAideMoments();
 });
+
+/**
+ * « pendant 6 mois » écrit dans la posologie remplit la durée du traitement,
+ * tant que la personne n'a pas réglé ce champ elle-même : la durée annoncée
+ * dans le texte et le calendrier des prises ne divergent plus.
+ */
+function appliquerDureeLue() {
+  if (dureeRegleeALaMain) return;
+  const duree = extraireDuree(posologieEnSaisie());
+  if (!duree) return;
+  elements.formulaireMedicament.elements.dureeJours.value = duree;
+}
 
 elements.formulaireMedicament.addEventListener("change", (evenement) => {
   if (evenement.target.name === "sansFin") {
@@ -654,6 +733,7 @@ function ouvrirDialogueMedicament(idMaladie, idMedicament) {
   if (!maladie) return;
   maladieCible = idMaladie;
   medicamentCible = idMedicament || null;
+  dureeRegleeALaMain = false;
   elements.formulaireMedicament.reset();
 
   if (medicamentCible) {
@@ -673,7 +753,7 @@ function ouvrirDialogueMedicament(idMaladie, idMedicament) {
   appliquerDureeIndeterminee();
   elements.dialogueMedicament.showModal();
   preparerMoments();
-  elements.formulaireMedicament.elements.nom.focus();
+  elements.dialogueMedicament.focus();
 }
 
 /* ------------------------------------------------------------------ impression */
@@ -1066,11 +1146,12 @@ elements.formulaireMaladie.addEventListener("submit", (evenement) => {
     notifier(`« ${nom} » modifié.`);
     return;
   }
-  etat.maladies.unshift({ id: creerId(), nom, creeLe: new Date().toISOString(), medicaments: [] });
+  const creee = { id: creerId(), nom, creeLe: new Date().toISOString(), medicaments: [] };
+  etat.maladies.unshift(creee);
   sauvegarder();
-  rendre();
   elements.dialogueMaladie.close();
-  notifier(`« ${nom} » ajouté.`);
+  revelerTraitement(creee.id);
+  notifier(`« ${nom} » créé : ajoutez ses médicaments.`);
 });
 
 elements.formulaireMedicament.addEventListener("submit", (evenement) => {
@@ -1090,18 +1171,21 @@ elements.formulaireMedicament.addEventListener("submit", (evenement) => {
     debut: formulaire.debut.value || null
   };
 
+  let ligneCreee = null;
   if (medicamentCible) {
     const medicament = maladie.medicaments.find((m) => m.id === medicamentCible);
     if (medicament) Object.assign(medicament, valeurs);
     notifier("Médicament modifié.");
   } else {
-    maladie.medicaments.push({ id: creerId(), ...valeurs });
-    notifier("Médicament ajouté.");
+    ligneCreee = creerId();
+    maladie.medicaments.push({ id: ligneCreee, ...valeurs });
+    notifier(`« ${nom} » ajouté.`);
   }
 
   sauvegarder();
-  rendre();
   elements.dialogueMedicament.close();
+  if (ligneCreee) revelerTraitement(maladie.id, ligneCreee);
+  else rendre();
 });
 
 /** Un champ fichier vient de rendre une image (photo prise ou galerie). */
@@ -1122,6 +1206,19 @@ elements.listeAnalyse.addEventListener("click", (evenement) => {
   const ligne = retirer.closest(".ligne-analyse");
   if (ligne) ligne.remove();
   majBoutonAnalyse();
+});
+
+elements.listeAnalyse.addEventListener("input", (evenement) => {
+  const ligne = evenement.target.closest(".ligne-analyse");
+  const champDuree = ligne && ligne.querySelector('[data-champ="dureeJours"]');
+  if (!champDuree) return;
+  if (evenement.target.dataset.champ === "dureeJours") {
+    champDuree.dataset.regleeALaMain = "oui";
+    return;
+  }
+  if (evenement.target.dataset.champ !== "posologie" || champDuree.dataset.regleeALaMain) return;
+  const duree = extraireDuree(evenement.target.value);
+  if (duree) champDuree.value = duree;
 });
 
 elements.listeAnalyse.addEventListener("change", (evenement) => {
@@ -1159,8 +1256,8 @@ elements.formulaireAnalyse.addEventListener("submit", (evenement) => {
   }
   maladie.medicaments.push(...ajouts);
   sauvegarder();
-  rendre();
   elements.dialogueAnalyse.close();
+  revelerTraitement(maladie.id, ajouts.length === 1 ? ajouts[0].id : null);
   notifier(`${ajouts.length} médicament${ajouts.length > 1 ? "s" : ""} ajouté${ajouts.length > 1 ? "s" : ""}.`);
 });
 
