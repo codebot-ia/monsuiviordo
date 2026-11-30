@@ -1292,6 +1292,13 @@ svg.vide__icone { display: block; margin: 0 auto var(--e4); color: var(--texte-m
 .prise__maladie::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
 .prise--prise .prise__maladie::before { background: var(--texte-muet); }
 .prise__posologie { color: var(--texte-doux); }
+.prise--retard {
+  border-color: color-mix(in srgb, var(--attente) 50%, var(--filet));
+  background: color-mix(in srgb, var(--attente) 8%, var(--surface));
+}
+.prise__retard { display: inline-flex; align-items: center; gap: 4px; color: var(--attente); font-weight: 500; }
+.prise--prise .prise__retard { color: var(--texte-muet); }
+.bande__prises > li:has(.prise--retard)::before { background: var(--attente); box-shadow: none; }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

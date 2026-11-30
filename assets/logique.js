@@ -487,7 +487,8 @@ function nombreEnChiffres(brut) {
  * quotidienne : « 1 ampoule par mois » donne une prise mensuelle, « 2 fois par
  * semaine » une prise tous les 3 jours. Rend null quand le texte ne parle que
  * de la journée, ou d'une durée (« pendant 1 mois » n'est pas une cadence).
- * La cadence se compte depuis le début du traitement.
+ * La cadence se compte depuis le début du traitement, puis depuis chaque prise
+ * faite en retard (voir `ancreCadence`).
  */
 export function cadencePrises(posologie) {
   const texte = String(posologie || "");
@@ -541,6 +542,107 @@ export function priseDueLe(medicament, jour) {
 }
 
 
+/** Jour de cadence qui suit `depuis` pour une cadence espacée. */
+function prochaineCadence(cadence, depuis) {
+  if (cadence.periode === "mois") {
+    const date = depuisISO(depuis);
+    const mois = new Date(date.getFullYear(), date.getMonth() + 1, 1);
+    const fin = new Date(mois.getFullYear(), mois.getMonth() + 1, 0).getDate();
+    return versISO(new Date(mois.getFullYear(), mois.getMonth(), Math.min(date.getDate(), fin)));
+  }
+  return ajouterJours(depuis, cadence.jours);
+}
+
+/**
+ * Ancre de la cadence pour la prise `cle` au jour donné : une prise faite en
+ * retard décale les suivantes d'autant, une prise cochée le jour même ne
+ * décale rien avant le lendemain. Rend `{ ancre, suivante }` — le dernier jour
+ * de cadence révolu et celui qui vient — ou null sans cadence espacée.
+ * `estFaite(jour, cle)` lit le suivi des prises.
+ */
+export function ancreCadence(medicament, cle, jour, estFaite) {
+  const cadence = cadencePrises(medicament && medicament.posologie);
+  if (!cadence || !medicament.debut || !jour) return null;
+  if (cadence.periode !== "mois" && cadence.jours <= 1) return null;
+  if (jour < medicament.debut) return null;
+  const faite = typeof estFaite === "function" ? estFaite : () => false;
+  const prises = [];
+  for (let curseur = medicament.debut; curseur < jour; curseur = ajouterJours(curseur, 1)) {
+    if (faite(curseur, cle)) prises.push(curseur);
+  }
+  let ancre = medicament.debut;
+  let suivante = medicament.debut;
+  let index = 0;
+  while (suivante < jour) {
+    while (index < prises.length && prises[index] < suivante) index += 1;
+    const prise = index < prises.length ? prises[index] : null;
+    if (prise) {
+      ancre = prise;
+      suivante = prochaineCadence(cadence, prise);
+      index += 1;
+    } else {
+      ancre = suivante;
+      suivante = prochaineCadence(cadence, suivante);
+    }
+  }
+  return { ancre, suivante };
+}
+
+/**
+ * Vrai si la prise est due ce jour-là, en tenant compte du décalage des prises
+ * faites en retard. Sans cadence espacée, la prise est due tous les jours.
+ */
+export function priseDueLeSuivi(medicament, cle, jour, estFaite) {
+  const cadence = cadencePrises(medicament && medicament.posologie);
+  if (!cadence) return true;
+  if (cadence.periode !== "mois" && cadence.jours <= 1) return true;
+  const ancre = ancreCadence(medicament, cle, jour, estFaite);
+  return Boolean(ancre) && ancre.suivante === jour;
+}
+
+/**
+ * Prises d'une cadence espacée dont le jour est passé sans être cochées : elles
+ * restent proposées chaque jour jusqu'à la suivante, puis disparaissent. Une
+ * cadence quotidienne n'en produit jamais. `estFaite(jour, cle)` lit le suivi
+ * des prises : une prise rattrapée un jour intermédiaire n'est plus en retard,
+ * et cochée le jour même elle reste affichée comme faite. Une prise faite en
+ * retard décale les suivantes, donc l'oubli reproposé est celui de l'ancre.
+ */
+export function prisesEnRetard(maladies, jour, estFaite) {
+  const faite = typeof estFaite === "function" ? estFaite : () => false;
+  const retards = [];
+  (maladies || []).forEach((maladie) => {
+    (maladie.medicaments || []).forEach((medicament) => {
+      const cadence = cadencePrises(medicament.posologie);
+      if (!cadence || !medicament.debut) return;
+      if (cadence.periode !== "mois" && (!cadence.jours || cadence.jours <= 1)) return;
+      if (!actifLe(medicament, jour)) return;
+      momentsDePosologie(medicament.posologie).forEach((moment) => {
+        const cle = `${medicament.id}|${moment}`;
+        if (priseDueLeSuivi(medicament, cle, jour, faite)) return;
+        const ancre = ancreCadence(medicament, cle, jour, faite);
+        if (!ancre) return;
+        const prevu = ancre.ancre;
+        if (prevu >= jour || !actifLe(medicament, prevu)) return;
+        for (let curseur = prevu; curseur < jour; curseur = ajouterJours(curseur, 1)) {
+          if (faite(curseur, cle)) return;
+        }
+        retards.push({
+          cle,
+          moment,
+          idMaladie: maladie.id,
+          maladieNom: maladie.nom,
+          idMedicament: medicament.id,
+          nom: medicament.nom,
+          posologie: medicament.posologie,
+          jourPrevu: prevu
+        });
+      });
+    });
+  });
+  return retards.sort((a, b) => ORDRE_MOMENTS.indexOf(a.moment) - ORDRE_MOMENTS.indexOf(b.moment));
+}
+
 /** « matin et soir », « matin, midi et soir ». */
 export function momentsEnClair(moments) {
   const libelles = (moments || []).map((moment) => libelleMoment(moment).toLowerCase());
@@ -579,20 +681,28 @@ export function actifLe(medicament, jour) {
   return jour >= medicament.debut && jour <= fin;
 }
 
+/** Ordre d'affichage des prises d'une journée : matin, midi, soir, nuit, sans horaire. */
+export function trierPrises(prises) {
+  return (prises || []).slice().sort((a, b) => ORDRE_MOMENTS.indexOf(a.moment) - ORDRE_MOMENTS.indexOf(b.moment));
+}
+
 /**
  * Prises d'une journée, toutes maladies confondues, triées par moment puis par
  * ordre d'apparition. Chaque prise porte sa clé stable (`idMedicament|moment`),
  * identique d'un jour à l'autre : le suivi des prises s'y accroche.
  */
-export function prisesDuJour(maladies, jour) {
+export function prisesDuJour(maladies, jour, estFaite) {
+  const faite = typeof estFaite === "function" ? estFaite : null;
   const prises = [];
   (maladies || []).forEach((maladie) => {
     (maladie.medicaments || []).forEach((medicament) => {
       if (!actifLe(medicament, jour)) return;
-      if (!priseDueLe(medicament, jour)) return;
       momentsDePosologie(medicament.posologie).forEach((moment) => {
+        const cle = `${medicament.id}|${moment}`;
+        const due = faite ? priseDueLeSuivi(medicament, cle, jour, faite) : priseDueLe(medicament, jour);
+        if (!due) return;
         prises.push({
-          cle: `${medicament.id}|${moment}`,
+          cle,
           moment,
           idMaladie: maladie.id,
           maladieNom: maladie.nom,
@@ -603,7 +713,7 @@ export function prisesDuJour(maladies, jour) {
       });
     });
   });
-  return prises.sort((a, b) => ORDRE_MOMENTS.indexOf(a.moment) - ORDRE_MOMENTS.indexOf(b.moment));
+  return trierPrises(prises);
 }
 
 /**
@@ -611,10 +721,10 @@ export function prisesDuJour(maladies, jour) {
  * dire au patient quand revient une prise mensuelle ou espacée. Rend null
  * quand aucune prise n'est à venir dans l'horizon (traitements terminés).
  */
-export function prochaineJourneeDePrise(maladies, depuis, horizon = 62) {
+export function prochaineJourneeDePrise(maladies, depuis, estFaite, horizon = 62) {
   for (let ecart = 0; ecart <= horizon; ecart += 1) {
     const jour = ajouterJours(depuis, ecart);
-    const prises = prisesDuJour(maladies, jour);
+    const prises = prisesDuJour(maladies, jour, estFaite);
     if (prises.length) return { jour, prises };
   }
   return null;

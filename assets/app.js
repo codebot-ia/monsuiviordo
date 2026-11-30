@@ -21,6 +21,8 @@ import {
   normaliserDonnees,
   extraireOrdonnance,
   prisesDuJour,
+  prisesEnRetard,
+  trierPrises,
   libelleMoment,
   momentsNommes,
   momentsEnClair,
@@ -428,10 +430,19 @@ function sauvegarderPrises() {
   }
 }
 
-/** Une prise est cochée si sa clé figure dans la liste du jour affiché. */
-function priseFaite(prise, jour = jourAffiche) {
+/** Une prise est cochée si sa clé figure dans la liste du jour. */
+function priseCochee(cle, jour) {
   const liste = prisesCochees[jour];
-  return Array.isArray(liste) && liste.includes(prise.cle);
+  return Array.isArray(liste) && liste.includes(cle);
+}
+
+function priseFaite(prise, jour = jourAffiche) {
+  return priseCochee(prise.cle, jour);
+}
+
+/** Même lecture, dans l'ordre attendu par `prisesEnRetard` (jour, clé). */
+function priseFaiteLe(jour, cle) {
+  return priseCochee(cle, jour);
 }
 
 function basculerPrise(cle) {
@@ -449,6 +460,13 @@ function libelleJourLong(jour) {
   return texte.charAt(0).toUpperCase() + texte.slice(1);
 }
 
+/** Prises du jour, plus celles d'une cadence espacée restées en souffrance. */
+function prisesDuJourEtRetards(maladies, jour, aujourdHui = aujourdHuiISO()) {
+  const prises = prisesDuJour(maladies, jour, priseFaiteLe);
+  if (jour > aujourdHui) return prises;
+  return trierPrises([...prises, ...prisesEnRetard(maladies, jour, priseFaiteLe)]);
+}
+
 /** Message d'une journée sans prise : dit quand revient la suivante. */
 function texteJourVide() {
   const vide = document.createElement("p");
@@ -457,7 +475,7 @@ function texteJourVide() {
     vide.textContent = "Ajoutez un traitement et ses médicaments depuis la vue Traitements.";
     return vide;
   }
-  const prochaine = prochaineJourneeDePrise(etat.maladies, jourAffiche);
+  const prochaine = prochaineJourneeDePrise(etat.maladies, jourAffiche, priseFaiteLe);
   if (!prochaine) {
     vide.textContent = "Aucune prise ce jour : aucun médicament démarré ne couvre cette date.";
     return vide;
@@ -470,7 +488,7 @@ function texteJourVide() {
 
 function rendreJour() {
   const aujourdHui = aujourdHuiISO();
-  const prises = prisesDuJour(etat.maladies, jourAffiche);
+  const prises = prisesDuJourEtRetards(etat.maladies, jourAffiche, aujourdHui);
   const faites = prises.filter((prise) => priseFaite(prise)).length;
 
   elements.jourDate.textContent = libelleJourLong(jourAffiche);
@@ -514,7 +532,7 @@ function rendreRuban(aujourdHui) {
   elements.rubanJours.replaceChildren();
   for (let index = 0; index < CASES_RUBAN; index += 1) {
     const jour = ajouterJours(debut, index);
-    const items = prisesDuJour(etat.maladies, jour);
+    const items = prisesDuJourEtRetards(etat.maladies, jour, aujourdHui);
     const faites = items.filter((prise) => priseFaite(prise, jour)).length;
     const part = items.length ? Math.round((faites / items.length) * 100) : 0;
     const puce = document.createElement("li");
@@ -541,17 +559,21 @@ function construirePrise(prise) {
   const item = document.createElement("li");
   const bouton = document.createElement("button");
   const faite = priseFaite(prise);
+  const enRetard = Boolean(prise.jourPrevu);
   bouton.type = "button";
-  bouton.className = `prise${faite ? " prise--prise" : ""}`;
+  bouton.className = `prise${faite ? " prise--prise" : ""}${enRetard && !faite ? " prise--retard" : ""}`;
   bouton.dataset.action = "basculer-prise";
   bouton.dataset.prise = prise.cle;
   bouton.setAttribute("aria-pressed", String(faite));
+  const jourLong = enRetard ? libelleJourLong(prise.jourPrevu) : "";
+  const annonceRetard = enRetard ? `Oubliée le ${jourLong.charAt(0).toLowerCase()}${jourLong.slice(1)}` : "";
   bouton.innerHTML = `
     <span class="prise__coche" aria-hidden="true"><icone-tabler nom="succes" taille="15"></icone-tabler></span>
     <span class="prise__texte">
       <span class="prise__nom">${echapper(prise.nom)}</span>
       <span class="prise__details">
         <span class="prise__maladie">${echapper(prise.maladieNom)}</span>
+        ${annonceRetard ? `<span class="prise__retard"><icone-tabler nom="attente" taille="13"></icone-tabler>${annonceRetard}</span>` : ""}
         ${prise.posologie ? `<span class="prise__posologie">${echapper(prise.posologie)}</span>` : ""}
       </span>
     </span>
