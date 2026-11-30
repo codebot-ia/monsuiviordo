@@ -462,7 +462,7 @@ function libelleJourLong(jour) {
 
 /** Prises du jour, plus celles d'une cadence espacée restées en souffrance. */
 function prisesDuJourEtRetards(maladies, jour, aujourdHui = aujourdHuiISO()) {
-  const prises = prisesDuJour(maladies, jour);
+  const prises = prisesDuJour(maladies, jour, priseFaiteLe);
   if (jour > aujourdHui) return prises;
   return trierPrises([...prises, ...prisesEnRetard(maladies, jour, priseFaiteLe)]);
 }
@@ -475,7 +475,7 @@ function texteJourVide() {
     vide.textContent = "Ajoutez un traitement et ses médicaments depuis la vue Traitements.";
     return vide;
   }
-  const prochaine = prochaineJourneeDePrise(etat.maladies, jourAffiche);
+  const prochaine = prochaineJourneeDePrise(etat.maladies, jourAffiche, priseFaiteLe);
   if (!prochaine) {
     vide.textContent = "Aucune prise ce jour : aucun médicament démarré ne couvre cette date.";
     return vide;
