@@ -167,9 +167,12 @@ const MOTIF_NUMERO_LISTE = /^\(?\d{1,2}\s*[.)°\/]+\s*(?=[A-Za-zÀ-ÿ])/;
 const MOTIF_FORME = /(comprim|g[ée]lul|cuill|pulv[ée]risation|sachet|goutte|bouff[ée]e|application|injection|suppositoire|ovule|dose|lavement|shampooin|solution|sirop|cr[eè]me|pommade|collyre|patch|transdermique|spray|gobelet|bouchon|dosette|rouleau|compresse)/i;
 const MOTIF_RYTHME = /(matin|midi|apr[eè]s[- ]midi|soir|nuit|coucher|repas|par\s*[\/-]?\s*jour|\/\s*j|toutes?\s+les|\d+\s*fois|fois\s+par|heure|semaine|[x×]\s*\/?\s*j|si\s+douleur|en\s+cas\s+de)/i;
 const MOTIF_EMBALLAGE = /\b(CPR|COMPR|GELULES?|GEL|G[EÉ]L|SUSP|SOLU?|SP|S\/S|TUBE|FL|AMP|BUV|EFF|LP|ZTV|NAS|PULV|SIROP|CR[EÈ]ME|POM|SUPPO|SACHET|COLLYRE|INJ|STICK|PDRE|DRAG|OVULE)\b/gi;
-const MOTIF_BRUIT = /(ordonnance|pharmacie|pharmacien|docteur|m[ée]decin|membre|association|assurance|r[ée]glement|honoraires|ch[eè]que|accepte|conventionn|garde|ameli|https?|www\.|prescription|prescripteur|produits?|patient|titulaire|autorit[ée]|donn[ée]es|transmises|[ée]lectroniquement|droits|signature|cachet|merci|confiance|cordialement|conserver|posologie|notice|g[ée]n[ée]rique|substitu|rpps|\bam\b|t[ée]l\b|e-?mail|mail|\bdr\b|adresse|box|bo[îi]te|renouvel|date|apicrypt|code[- ]?barre|\bean\b|\blot\b|poids|taille|\bage\b|sexe|naissance|\bn[ée]\b|identification|structure|affection|exon[eé]rante|intercurrente|bizone|maladies?)/i;
+const MOTIF_BRUIT = /(ordonnance|pharmacie|pharmacien|docteur|m[ée]decin|membre|association|assurance|r[ée]glement|honoraires|ch[eè]que|accepte|conventionn|garde|ameli|https?|www\.|prescription|prescripteur|produits?|patient|titulaire|autorit[ée]|donn[ée]es|transmises|[ée]lectroniquement|droits|signature|cachet|merci|confiance|cordialement|conserver|posologie|notice|g[ée]n[ée]rique|substitu|rpps|\bam\b|t[ée]l\b|e-?mail|mail|\bdr\b|adresse|box|bo[îi]te|renouvel|date|apicrypt|code[- ]?barre|\bean\b|\blot\b|poids|taille|\bage\b|sexe|naissance|\bn[ée]\b|identification|structure|affection|exon[eé]rante|intercurrente|bizone|maladies?|\blien\s*:|you\s*tube)/i;
 const MOTIF_ETIQUETTE = /^\s*(?:n[°o]\s*\.?\s*)?(rpps|adeli|finess|siret|siren|lot|am\b|ordre\s+des)|^\s*n[°o]\s*$/i;
-const MOTIF_DEBUT_POSOLOGIE = /\s+\d+\s*(?:à\s*\d+\s*)?(comprim|g[ée]lul|cuill|pulv[ée]risation|sachet|goutte|dose|application|bouff[ée]e|injection|gobelet|bouchon)/i;
+const MOTIF_DEBUT_POSOLOGIE = /(?:\s+\d+\s*(?:à\s*\d+\s*)?(?:comprim|g[ée]lul|g[ée]l\b|cuill|pulv|sachet|goutte|dose|application|bouff[ée]e|injection|suppositoire|ovule|gobelet|bouchon|dosette|patch|cp\b|fois|cc\b|cl\b))|(?:\s+(?:matin|midi|soir|nuit|coucher)\b)/i;
+// Premiers mots qui n'ouvrent jamais un nom de médicament : consignes d'une
+// ordonnance tapée à la main (« Les prises devront être espacées… »), QSP.
+const MOTS_SANS_NOM = /^(?:les?|la|des?|du|un|une|au|aux|ce|cette|ces|il|elle|on|se|ne|pas|plus|si|et|ou|pour|avec|sans|dans|sur|apres|apr[eè]s|avant|pendant|chaque|prendre|faire|laver|rincer|moucher|qsp|tel|que|qui|dont|jusqu|environ|maximum|minimum|nombre|patient|traitement)$/i;
 // Dosage écrit en toutes lettres (« vingt-cinq microgrammes ») : fréquent sur
 // les ordonnances de stupéfiants, jamais sur une ligne de bruit.
 const MOTIF_DOSAGE_EN_MOTS = /\b(?:un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|dix[- ]sept|dix[- ]huit|dix[- ]neuf|vingt(?:[- ]\w+)?|trente|quarante|cinquante|soixante(?:[- ]\w+)?|cent)\s+(?:milligrammes?|microgrammes?|centigrammes?|grammes?|millilitres?|unit[ée]s?)\b/i;
@@ -187,7 +190,7 @@ function aUnDosage(ligne) {
   return (
     /\d[\d\s.,]*[0-9OIL]{0,4}\s*(?:MG|M6|MGI|MCG|UI|µG|UG)\b/i.test(t) ||
     /\b(?:MG|M6|MGI|MCG|ML|UI)\s*\/\s*(?:ML|G|KG|HEURE)\b/i.test(t) ||
-    /\b\d[\dOIL]{0,4}\s*(?:ML|G|KG)\b/i.test(t) ||
+    /\b\d[\dOIL]{0,4}\s*(?:ML|CC|CL|G|KG)\b/i.test(t) ||
     /\d[\d\s.,]*\s*%/.test(t) ||
     MOTIF_DOSAGE_EN_MOTS.test(t)
   );
@@ -213,6 +216,16 @@ function estNomDeMedicament(ligne, suivante) {
   // Un conditionnement seul (« tube », « flacon ») n'est jamais un médicament.
   if (/^(?:tubes?|flacons?|bo[iî]tes?|rouleaux?|sachets?|ampoules?|plaquettes?)$/i.test(t)) return false;
   if (MOTIF_BRUIT.test(t)) return false;
+  // Posologie sur la même ligne sans dosage galénique dans le nom : une
+  // ordonnance tapée à la main n'écrit ni « MG » ni « CPR ».
+  const decoupe = separerNomEtPosologie(ligne);
+  if (
+    decoupe.reste &&
+    nomPlausible(decoupe.nom) &&
+    (MOTIF_RYTHME.test(decoupe.reste) || MOTIF_FORME.test(decoupe.reste) || aUnDosage(decoupe.reste))
+  ) {
+    return true;
+  }
   if (estLignePosologie(t)) return false;
   // Un nom commence par un mot de lettres : écarte les codes-barres, les
   // numéros de lot, les dates et les lignes de chiffres.
@@ -251,10 +264,21 @@ function nettoyerNom(nom) {
     .replace(/[\s|\\"'\u2018\u2019\u201A\u201B`]+$/, "")
     // Ponctuation et artefacts laissés en fin de ligne par l'OCR
     // (« ANXEMIL 200MG CPR 98 ,  ; »).
+    .replace(/[,\s]+(?:jusqu['’]?[àa]|si|et|ou|à|a|de|du)$/i, "")
     .replace(/[\s,;:.!?|]+$/, "")
     .replace(/\s{2,}/g, " ")
     .trim()
     .slice(0, 90);
+}
+
+/** Vrai si le texte peut ouvrir un nom de médicament (et non une consigne). */
+function nomPlausible(nom) {
+  const t = nettoyerNom(nom);
+  if (t.length < 3 || t.length > 60) return false;
+  if (!/^[A-Za-zÉÈÀÂÎÔÛÇéèêàâîïôûç]{2,}/.test(t)) return false;
+  if (MOTIF_BRUIT.test(t)) return false;
+  const mots = t.split(/\s+/);
+  return mots.length <= 4 && !MOTS_SANS_NOM.test(mots[0]);
 }
 
 /** Sépare un nom collé à sa posologie par l'OCR ("NOM 200MG 2 comprimés matin et soir"). */
@@ -295,6 +319,7 @@ function nettoyerPosologie(texte) {
     .replace(/^\d+\s*(?:sachets?|bo[iî]tes?|flacons?|tubes?)\s+de\s+\d+\s*/i, "")
     .replace(/\s*(?:pendant|durant|pour)\s+(?:\d{1,3}|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|douze|quinze|vingt)\s*(?:jours?|semaines?|mois)\b/gi, "")
     .replace(/\s{2,}/g, " ")
+    .replace(/([.;,])(?:\s*\1)+/g, "$1")
     .replace(/\s+([.;,])/g, "$1")
     .replace(/[.;,\s]+$/, "")
     .trim()
