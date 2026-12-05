@@ -768,3 +768,75 @@ export function resumer(donnees, aujourdHui = aujourdHuiISO()) {
   else parties.push("aucun médicament en cours");
   return parties.join(" · ");
 }
+
+/* ------------------------------------------------------- rappels de prise */
+
+/**
+ * Heure de rappel de chaque moment de prise. L'application ne connaît que des
+ * moments ; ces heures fixes servent aux notifications et à rien d'autre.
+ */
+export const HEURES_RAPPEL = {
+  matin: "08:00",
+  midi: "12:30",
+  soir: "19:30",
+  nuit: "22:00",
+  journee: "09:00"
+};
+
+/** Instant local d'un moment de prise pour un jour « AAAA-MM-JJ ». */
+export function instantRappel(jour, moment) {
+  const [heure, minute] = String(HEURES_RAPPEL[moment] || HEURES_RAPPEL.journee).split(":").map(Number);
+  const [annee, mois, numero] = String(jour).split("-").map(Number);
+  return new Date(annee, mois - 1, numero, heure, minute, 0, 0);
+}
+
+/** « 12:30 » → « 12 h 30 », « 08:00 » → « 8 h ». */
+export function heureEnClair(moment) {
+  const [heure, minute] = String(HEURES_RAPPEL[moment] || HEURES_RAPPEL.journee).split(":").map(Number);
+  return minute ? `${heure} h ${minute}` : `${heure} h`;
+}
+
+/**
+ * Texte d'une notification : un titre par moment de prise, puis l'heure et les
+ * médicaments en clair. La posologie accompagne le nom quand elle tient.
+ */
+export function texteRappel(moment, prises) {
+  const titre = moment === "journee" ? "Prise du jour" : `Prise du ${String(libelleMoment(moment)).toLowerCase()}`;
+  const medicaments = (prises || []).map((prise) => {
+    const posologie = String(prise.posologie || "").trim();
+    if (!posologie) return prise.nom;
+    const court = posologie.length > 48 ? `${posologie.slice(0, 45).trim()}…` : posologie;
+    return `${prise.nom} (${court})`;
+  });
+  return { titre, corps: `${heureEnClair(moment)} — ${medicaments.join(", ")}` };
+}
+
+/**
+ * Rappels à venir, un par moment de prise portant au moins un médicament encore
+ * à prendre : c'est la liste que l'application envoie au serveur, qui n'en voit
+ * que les instants et les blocs chiffrés. `depuisInstant` écarte les moments
+ * déjà passés, `jours` borne la fenêtre — l'application la renvoie en entier à
+ * chaque changement et à chaque ouverture.
+ */
+export function prochainsRappels(maladies, depuis, estFaite, options = {}) {
+  const jours = options.jours ?? 14;
+  const depuisInstant = options.depuisInstant || new Date();
+  const maximum = options.maximum || 400;
+  const faite = typeof estFaite === "function" ? estFaite : null;
+  const rappels = [];
+  for (let ecart = 0; ecart <= jours; ecart += 1) {
+    const jour = ajouterJours(depuis, ecart);
+    const parMoment = new Map();
+    prisesDuJour(maladies, jour, estFaite).forEach((prise) => {
+      if (faite && faite(jour, prise.cle)) return;
+      if (!parMoment.has(prise.moment)) parMoment.set(prise.moment, []);
+      parMoment.get(prise.moment).push({ nom: prise.nom, posologie: prise.posologie });
+    });
+    for (const [moment, prises] of parMoment) {
+      const instant = instantRappel(jour, moment);
+      if (instant.getTime() <= depuisInstant.getTime()) continue;
+      rappels.push({ instant: Math.floor(instant.getTime() / 1000), jour, moment, prises });
+    }
+  }
+  return rappels.sort((a, b) => a.instant - b.instant).slice(0, maximum);
+}

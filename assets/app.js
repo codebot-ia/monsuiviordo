@@ -32,8 +32,11 @@ import {
   extraireDuree,
   prochaineJourneeDePrise,
   completerPosologie,
-  resumer
+  resumer,
+  prochainsRappels,
+  texteRappel
 } from "./logique.js";
+import { abonner, chiffrer, cleChiffrement, envoyerProgramme, retirerAppareil } from "./rappels.js";
 import { demarrerScan } from "./scan.js";
 import { demanderCadrage } from "./cadrage.js";
 // Composants d'interface (icônes, boutons, pastilles, champs) : enregistre les
@@ -72,6 +75,10 @@ const elements = {
   champImport: document.getElementById("champ-import"),
   boutonInstaller: document.getElementById("bouton-installer"),
   boutonApparence: document.getElementById("bouton-apparence"),
+  boutonRappels: document.getElementById("bouton-rappels"),
+  dialogueRappels: document.getElementById("dialogue-rappels"),
+  formulaireRappels: document.getElementById("formulaire-rappels"),
+  aideRappels: document.getElementById("aide-rappels"),
   dialogueMaladie: document.getElementById("dialogue-maladie"),
   formulaireMaladie: document.getElementById("formulaire-maladie"),
   dialogueMedicament: document.getElementById("dialogue-medicament"),
@@ -215,6 +222,7 @@ function sauvegarder() {
     console.warn("Écriture du stockage impossible", erreur);
     notifier("Enregistrement impossible : stockage plein ou désactivé.");
   }
+  programmerSynchronisation();
 }
 
 function trouverMaladie(id) {
@@ -428,6 +436,7 @@ function sauvegarderPrises() {
   } catch (erreur) {
     console.warn("Enregistrement des prises impossible", erreur);
   }
+  programmerSynchronisation();
 }
 
 /** Une prise est cochée si sa clé figure dans la liste du jour. */
@@ -1616,6 +1625,129 @@ document.addEventListener("focusin", (evenement) => {
       mention.hidden = false;
     }
   }
+}
+
+/* ------------------------------------------------------- rappels de prise */
+/* Le programme est recalculé ici, chiffré avec la clé de l'appareil puis envoyé
+   en entier au serveur : lui ne voit que des heures et des blocs opaques. */
+
+const CLE_RAPPELS = "monsuiviordo.rappels";
+let minuteurRappels = null;
+
+function chargerRappels() {
+  try {
+    const brut = JSON.parse(window.localStorage.getItem(CLE_RAPPELS) || "null");
+    return brut && typeof brut.url === "string" && typeof brut.jeton === "string" ? brut : null;
+  } catch (erreur) {
+    return null;
+  }
+}
+
+function memoriserRappels(valeur) {
+  try {
+    if (valeur) window.localStorage.setItem(CLE_RAPPELS, JSON.stringify(valeur));
+    else window.localStorage.removeItem(CLE_RAPPELS);
+  } catch (erreur) {
+    // Stockage refusé : le réglage vaut pour la session en cours.
+  }
+}
+
+function peindreBoutonRappels() {
+  const bouton = elements.boutonRappels;
+  if (!bouton) return;
+  const actif = Boolean(chargerRappels());
+  const libelle = actif ? "Rappels de prise : activés" : "Rappels de prise : désactivés";
+  bouton.setAttribute("aria-label", libelle);
+  bouton.title = libelle;
+  bouton.toggleAttribute("data-actif", actif);
+}
+
+async function synchroniserRappels() {
+  const actif = chargerRappels();
+  if (!actif) return;
+  const cle = await cleChiffrement();
+  const liste = [];
+  for (const rappel of prochainsRappels(etat.maladies, aujourdHuiISO(), priseFaiteLe)) {
+    liste.push({
+      quand: rappel.instant,
+      charge: await chiffrer(cle, JSON.stringify(texteRappel(rappel.moment, rappel.prises)))
+    });
+  }
+  try {
+    await envoyerProgramme(actif, liste);
+  } catch (erreur) {
+    if (!erreur.appareilOublie) throw erreur;
+    // Le serveur ne connaît plus cet appareil : on se réabonne et on renvoie.
+    const jeton = await abonner(actif.url);
+    memoriserRappels({ url: actif.url, jeton });
+    await envoyerProgramme({ url: actif.url, jeton }, liste);
+  }
+}
+
+function programmerSynchronisation() {
+  if (!chargerRappels()) return;
+  window.clearTimeout(minuteurRappels);
+  minuteurRappels = window.setTimeout(() => {
+    synchroniserRappels().catch((erreur) => console.warn("Rappels non mis à jour", erreur));
+  }, 1200);
+}
+
+function ouvrirDialogueRappels() {
+  if (!elements.dialogueRappels) return;
+  const actif = chargerRappels();
+  const formulaire = elements.formulaireRappels.elements;
+  formulaire.actifs.checked = Boolean(actif);
+  if (actif) formulaire.serveur.value = actif.url;
+  elements.aideRappels.textContent = actif
+    ? "Actifs : l'application reprogramme les rappels à chaque changement."
+    : "Colle l'adresse du serveur de rappels, puis coche la case.";
+  elements.dialogueRappels.showModal();
+}
+
+if (elements.boutonRappels && elements.formulaireRappels) {
+  peindreBoutonRappels();
+  elements.boutonRappels.addEventListener("click", ouvrirDialogueRappels);
+
+  elements.formulaireRappels.addEventListener("submit", async (evenement) => {
+    evenement.preventDefault();
+    const formulaire = elements.formulaireRappels.elements;
+    const actifs = Boolean(formulaire.actifs.checked);
+    const serveur = formulaire.serveur.value.trim().replace(/\/+$/, "");
+    const ancien = chargerRappels();
+
+    if (!actifs) {
+      memoriserRappels(null);
+      peindreBoutonRappels();
+      if (ancien) retirerAppareil(ancien).catch(() => {});
+      elements.dialogueRappels.close();
+      notifier("Rappels désactivés.");
+      return;
+    }
+
+    if (!/^https:\/\/[^\s]+$/i.test(serveur)) {
+      elements.aideRappels.textContent = "L'adresse doit commencer par https://";
+      return;
+    }
+
+    elements.aideRappels.textContent = "Mise en route…";
+    try {
+      if (ancien && ancien.url !== serveur) await retirerAppareil(ancien).catch(() => {});
+      const jeton = await abonner(serveur);
+      memoriserRappels({ url: serveur, jeton });
+      peindreBoutonRappels();
+      await synchroniserRappels();
+      elements.dialogueRappels.close();
+      notifier("Rappels activés sur cet appareil.");
+    } catch (erreur) {
+      console.warn("Abonnement aux rappels impossible", erreur);
+      elements.aideRappels.textContent = erreur.message || "Rappels indisponibles.";
+    }
+  });
+
+  window.addEventListener("load", programmerSynchronisation);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") programmerSynchronisation();
+  });
 }
 
 rendre();

@@ -5,7 +5,7 @@ const RACINE = new URL("./", self.location).pathname;
 // caches doivent donc être préfixés par le périmètre, sinon les deux versions
 // se marcheraient dessus.
 const PERIMETRE = RACINE.replace(/^\/+/, "").replace(/\/+$/, "").replace(/\//g, "-");
-const BASE_CACHE = "monsuiviordo-v1.20.1";
+const BASE_CACHE = "monsuiviordo-v1.21.0";
 // Préfixe des caches de CE périmètre : la prod (« monsuiviordo-v… ») ne touche
 // jamais aux caches de la préprod (« monsuiviordo-preprod@monsuiviordo-v… »).
 const PREFIXE_CACHE = PERIMETRE ? `${PERIMETRE}@monsuiviordo-v` : "monsuiviordo-v";
@@ -141,6 +141,92 @@ self.addEventListener("fetch", (evenement) => {
         return reponse;
       })
       .catch(() => caches.match(requete).then((enCache) => enCache || Response.error()))
+  );
+});
+
+/* ------------------------------------------------------- rappels de prise */
+
+const BASE_CLES = "monsuiviordo-rappels";
+const MAGASIN_CLES = "cles";
+const NOM_CLE = "aes";
+
+function lireCleChiffrement() {
+  return new Promise((resoudre) => {
+    let requete;
+    try {
+      requete = indexedDB.open(BASE_CLES, 1);
+    } catch (erreur) {
+      resoudre(null);
+      return;
+    }
+    requete.onupgradeneeded = () => {
+      if (!requete.result.objectStoreNames.contains(MAGASIN_CLES)) requete.result.createObjectStore(MAGASIN_CLES);
+    };
+    requete.onerror = () => resoudre(null);
+    requete.onsuccess = () => {
+      const base = requete.result;
+      try {
+        const lecture = base.transaction(MAGASIN_CLES, "readonly").objectStore(MAGASIN_CLES).get(NOM_CLE);
+        lecture.onsuccess = () => resoudre(lecture.result || null);
+        lecture.onerror = () => resoudre(null);
+      } catch (erreur) {
+        resoudre(null);
+      }
+    };
+  });
+}
+
+function octetsDeBase64Url(texte) {
+  const base64 = String(texte).replace(/-/g, "+").replace(/_/g, "/");
+  return Uint8Array.from(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, "=")), (c) => c.charCodeAt(0));
+}
+
+// Le serveur ne transporte qu'un bloc chiffré : le texte du rappel se relit ici,
+// avec la clé de l'appareil, jamais côté serveur.
+async function lireRappel(donnees) {
+  if (!donnees) return null;
+  const tout = octetsDeBase64Url(donnees.text());
+  const cle = await lireCleChiffrement();
+  if (!cle) return null;
+  const clair = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: tout.slice(0, 12) },
+    cle,
+    tout.slice(12)
+  );
+  return JSON.parse(new TextDecoder().decode(clair));
+}
+
+self.addEventListener("push", (evenement) => {
+  evenement.waitUntil(
+    (async () => {
+      let rappel = null;
+      try {
+        rappel = await lireRappel(evenement.data);
+      } catch (erreur) {
+        console.warn("Rappel illisible :", erreur);
+      }
+      await self.registration.showNotification((rappel && rappel.titre) || "Rappel de prise", {
+        body: (rappel && rappel.corps) || "Ouvre l'application pour voir tes prises.",
+        icon: "./assets/icone-192.png",
+        badge: "./assets/icone-192.png",
+        lang: "fr",
+        tag: "prise",
+        data: { url: self.registration.scope }
+      });
+    })()
+  );
+});
+
+self.addEventListener("notificationclick", (evenement) => {
+  evenement.notification.close();
+  const cible = (evenement.notification.data && evenement.notification.data.url) || self.registration.scope;
+  evenement.waitUntil(
+    (async () => {
+      const fenetres = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const ouverte = fenetres.find((client) => client.url.startsWith(self.registration.scope));
+      if (ouverte) return ouverte.focus();
+      return self.clients.openWindow(cible);
+    })()
   );
 });
 

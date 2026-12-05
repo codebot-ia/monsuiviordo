@@ -711,6 +711,7 @@ svg.carte__chevron {
   color: var(--texte-doux);
 }
 .bouton--icone:hover { color: var(--texte); border-color: var(--filet-fort); }
+.bouton--icone[data-actif] { color: var(--accent); border-color: var(--accent); }
 
 /* --------------------------------------------------------------- état vide */
 
