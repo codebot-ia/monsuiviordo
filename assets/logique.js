@@ -797,18 +797,16 @@ export function heureEnClair(moment) {
 }
 
 /**
- * Texte d'une notification : un titre par moment de prise, puis l'heure et les
- * médicaments en clair. La posologie accompagne le nom quand elle tient.
+ * Texte d'une notification : le moment en titre, les noms en corps. La posologie
+ * reste dans l'application — sur un écran verrouillé, elle ne tenait pas deux
+ * lignes et noyait les noms sous des « 3 fois par jour » tronqués.
  */
 export function texteRappel(moment, prises) {
   const titre = moment === "journee" ? "Prise du jour" : `Prise du ${String(libelleMoment(moment)).toLowerCase()}`;
-  const medicaments = (prises || []).map((prise) => {
-    const posologie = String(prise.posologie || "").trim();
-    if (!posologie) return prise.nom;
-    const court = posologie.length > 48 ? `${posologie.slice(0, 45).trim()}…` : posologie;
-    return `${prise.nom} (${court})`;
-  });
-  return { titre, corps: `${heureEnClair(moment)} — ${medicaments.join(", ")}` };
+  const noms = (prises || []).map((prise) => String(prise.nom || "").trim()).filter(Boolean);
+  const affiches = noms.slice(0, 4).join(" · ");
+  const reste = noms.length - Math.min(noms.length, 4);
+  return { titre, corps: reste > 0 ? `${affiches} · +${reste}` : affiches };
 }
 
 /**

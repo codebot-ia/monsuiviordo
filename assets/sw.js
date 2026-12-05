@@ -5,7 +5,7 @@ const RACINE = new URL("./", self.location).pathname;
 // caches doivent donc être préfixés par le périmètre, sinon les deux versions
 // se marcheraient dessus.
 const PERIMETRE = RACINE.replace(/^\/+/, "").replace(/\/+$/, "").replace(/\//g, "-");
-const BASE_CACHE = "monsuiviordo-v1.21.1";
+const BASE_CACHE = "monsuiviordo-v1.21.2";
 // Préfixe des caches de CE périmètre : la prod (« monsuiviordo-v… ») ne touche
 // jamais aux caches de la préprod (« monsuiviordo-preprod@monsuiviordo-v… »).
 const PREFIXE_CACHE = PERIMETRE ? `${PERIMETRE}@monsuiviordo-v` : "monsuiviordo-v";
@@ -27,6 +27,7 @@ const FICHIERS_APPLICATION = [
   "./assets/polices/plex-sans-600.woff2",
   "./assets/polices/plex-mono-400.woff2",
   "./assets/icone-192.png",
+  "./assets/badge-96.png",
   "./assets/icone-512.png",
   "./assets/ocr/tesseract.min.js",
   "./assets/ocr/worker.min.js"
@@ -208,7 +209,7 @@ self.addEventListener("push", (evenement) => {
       await self.registration.showNotification((rappel && rappel.titre) || "Rappel de prise", {
         body: (rappel && rappel.corps) || "Ouvre l'application pour voir tes prises.",
         icon: "./assets/icone-192.png",
-        badge: "./assets/icone-192.png",
+        badge: "./assets/badge-96.png",
         lang: "fr",
         tag: "prise",
         data: { url: self.registration.scope }
