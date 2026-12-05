@@ -30,7 +30,7 @@
     </script>
     <link rel="preload" href="./assets/polices/plex-sans-400.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="./assets/polices/plex-sans-500.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="./assets/style.css?v=1.21.0">
+    <link rel="stylesheet" href="./assets/style.css?v=1.21.1">
   </head>
   <body>
     <svg xmlns="http://www.w3.org/2000/svg" class="sprite-icones" aria-hidden="true" focusable="false">
@@ -152,10 +152,11 @@
         <input id="champ-import" type="file" accept="application/json,.json" hidden>
       </div>
       <p class="pied__note">
-        Aucune donnée ne quitte cet appareil : pas de compte, pas de serveur. Pensez à sauvegarder
-        régulièrement, un nettoyage du navigateur efface le stockage local.
+        Aucun compte, aucun serveur : tout reste sur cet appareil, sauf les rappels de prise si
+        vous les activez, qui partent chiffrés. Pensez à sauvegarder régulièrement, un nettoyage
+        du navigateur efface le stockage local.
       </p>
-      <p class="pied__version" id="version-pied">Version 1.21.0<span id="mention-preprod" hidden></span></p>
+      <p class="pied__version" id="version-pied">Version 1.21.1<span id="mention-preprod" hidden></span></p>
     </footer>
 
     <dialog id="dialogue-maladie" class="dialogue" aria-labelledby="titre-dialogue-maladie">
@@ -320,8 +321,6 @@
           <input type="checkbox" name="actifs">
           <span class="moment__libelle">Recevoir les rappels sur cet appareil</span>
         </label>
-        <champ-formulaire libelle="Adresse du serveur de rappels" nom="serveur" type="url" maxlength="200"
-                          placeholder="https://monsuiviordo-rappels.xxxx.workers.dev" autocomplete="off"></champ-formulaire>
         <span class="champ__aide" id="aide-rappels" aria-live="polite"></span>
         <div class="dialogue__actions">
           <bouton-action icone="fermer" variante="discret" libelle="Annuler" data-fermer></bouton-action>
@@ -346,6 +345,6 @@
 
     <div id="notifications" class="notifications" role="status" aria-live="polite"></div>
 
-    <script type="module" src="./assets/app.js?v=1.21.0"></script>
+    <script type="module" src="./assets/app.js?v=1.21.1"></script>
   </body>
 </html>

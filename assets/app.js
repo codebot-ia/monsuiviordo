@@ -1,7 +1,8 @@
 /**
  * app.js — MonSuiviOrdo
  * Interface, stockage local (localStorage) et reconnaissance de texte locale (Tesseract.js).
- * Aucune donnée n'est envoyée à un serveur : tout reste dans le navigateur.
+ * Tout reste dans le navigateur ; seuls les rappels de prise, si l'utilisateur les
+ * active, partent chiffrés vers le relais.
  */
 import {
   aujourdHuiISO,
@@ -36,7 +37,7 @@ import {
   prochainsRappels,
   texteRappel
 } from "./logique.js";
-import { abonner, chiffrer, cleChiffrement, envoyerProgramme, retirerAppareil } from "./rappels.js";
+import { SERVEUR_RAPPELS, abonner, chiffrer, cleChiffrement, envoyerProgramme, retirerAppareil } from "./rappels.js";
 import { demarrerScan } from "./scan.js";
 import { demanderCadrage } from "./cadrage.js";
 // Composants d'interface (icônes, boutons, pastilles, champs) : enregistre les
@@ -1637,7 +1638,8 @@ let minuteurRappels = null;
 function chargerRappels() {
   try {
     const brut = JSON.parse(window.localStorage.getItem(CLE_RAPPELS) || "null");
-    return brut && typeof brut.url === "string" && typeof brut.jeton === "string" ? brut : null;
+    if (!brut || typeof brut.jeton !== "string") return null;
+    return { url: typeof brut.url === "string" && brut.url ? brut.url : SERVEUR_RAPPELS, jeton: brut.jeton };
   } catch (erreur) {
     return null;
   }
@@ -1695,12 +1697,10 @@ function programmerSynchronisation() {
 function ouvrirDialogueRappels() {
   if (!elements.dialogueRappels) return;
   const actif = chargerRappels();
-  const formulaire = elements.formulaireRappels.elements;
-  formulaire.actifs.checked = Boolean(actif);
-  if (actif) formulaire.serveur.value = actif.url;
+  elements.formulaireRappels.elements.actifs.checked = Boolean(actif);
   elements.aideRappels.textContent = actif
     ? "Actifs : l'application reprogramme les rappels à chaque changement."
-    : "Colle l'adresse du serveur de rappels, puis coche la case.";
+    : "Aucune donnée de santé n'est envoyée : le texte est chiffré sur cet appareil.";
   elements.dialogueRappels.showModal();
 }
 
@@ -1710,9 +1710,8 @@ if (elements.boutonRappels && elements.formulaireRappels) {
 
   elements.formulaireRappels.addEventListener("submit", async (evenement) => {
     evenement.preventDefault();
-    const formulaire = elements.formulaireRappels.elements;
-    const actifs = Boolean(formulaire.actifs.checked);
-    const serveur = formulaire.serveur.value.trim().replace(/\/+$/, "");
+    const actifs = Boolean(elements.formulaireRappels.elements.actifs.checked);
+    const serveur = SERVEUR_RAPPELS;
     const ancien = chargerRappels();
 
     if (!actifs) {
@@ -1721,11 +1720,6 @@ if (elements.boutonRappels && elements.formulaireRappels) {
       if (ancien) retirerAppareil(ancien).catch(() => {});
       elements.dialogueRappels.close();
       notifier("Rappels désactivés.");
-      return;
-    }
-
-    if (!/^https:\/\/[^\s]+$/i.test(serveur)) {
-      elements.aideRappels.textContent = "L'adresse doit commencer par https://";
       return;
     }
 

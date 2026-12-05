@@ -6,6 +6,7 @@
  * l'envoi). Le serveur ne reçoit que des blocs opaques et leurs heures.
  */
 const NOM_BASE = "monsuiviordo-rappels";
+export const SERVEUR_RAPPELS = "https://monsuiviordo-rappels.servicesweb.workers.dev";
 const MAGASIN_CLES = "cles";
 const NOM_CLE = "aes";
 
