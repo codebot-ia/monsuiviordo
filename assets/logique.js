@@ -802,7 +802,7 @@ export function heureEnClair(moment) {
  * lignes et noyait les noms sous des « 3 fois par jour » tronqués.
  */
 export function texteRappel(moment, prises) {
-  const titre = moment === "journee" ? "Prise du jour" : `Prise du ${String(libelleMoment(moment)).toLowerCase()}`;
+  const titre = `${moment === "journee" ? "Prise du jour" : `Prise du ${String(libelleMoment(moment)).toLowerCase()}`} (${heureEnClair(moment)})`;
   const noms = (prises || []).map((prise) => String(prise.nom || "").trim()).filter(Boolean);
   const affiches = noms.slice(0, 4).join(" · ");
   const reste = noms.length - Math.min(noms.length, 4);
