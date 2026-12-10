@@ -27,12 +27,15 @@ import {
   libelleMoment,
   momentsNommes,
   momentsEnClair,
+  momentsDePosologie,
   nombrePrisesParJour,
   cadencePrises,
   libelleCadence,
   extraireDuree,
   prochaineJourneeDePrise,
   completerPosologie,
+  enPause,
+  reprendreApresPause,
   resumer,
   prochainsRappels,
   texteRappel
@@ -364,6 +367,7 @@ function construireLigneMedicament(medicament, aujourdHui) {
   const fin = finMedicament(medicament);
   const aVie = sansFin(medicament);
   const statut = etatMedicament(medicament, aujourdHui);
+  const enPauseIci = enPause(medicament, aujourdHui);
   const restants = joursRestants(fin, aujourdHui);
   const libelles = { attente: "En attente", "en-cours": "En cours", termine: "Terminé" };
   const duree = libelleDuree(medicament);
@@ -375,6 +379,11 @@ function construireLigneMedicament(medicament, aujourdHui) {
   const boutonDebut = medicament.debut
     ? `<bouton-action icone="annuler" variante="petit" action="annuler-debut" libelle="Annuler"></bouton-action>`
     : `<bouton-action icone="demarrer" variante="petit principal" action="demarrer" libelle="Début"></bouton-action>`;
+  const boutonPause = enPauseIci
+    ? `<bouton-action icone="demarrer" variante="petit" action="reprendre-medicament" libelle="Reprendre"></bouton-action>`
+    : statut === "en-cours"
+    ? `<bouton-action icone="pause" variante="petit" action="mettre-en-pause" libelle="Pause"></bouton-action>`
+    : "";
   // Le compte à rebours remplace « reste 3 j » dans la pastille : un chiffre
   // seul, aligné à droite sur toute la liste, lisible d'un coup d'œil.
   const compte = aVie && statut === "en-cours"
@@ -389,7 +398,9 @@ function construireLigneMedicament(medicament, aujourdHui) {
         <div class="medicament__infos">
           <div class="medicament__ligne">
             <span class="medicament__nom">${echapper(medicament.nom)}</span>
-            <pastille-statut statut="${statut}">${libelles[statut]}</pastille-statut>
+            ${enPauseIci
+              ? `<span class="pastille pastille--pause">En pause</span>`
+              : `<pastille-statut statut="${statut}">${libelles[statut]}</pastille-statut>`}
           </div>
           ${medicament.posologie ? `<p class="medicament__posologie">${echapper(medicament.posologie)}</p>` : ""}
           <p class="medicament__dates">${dates}</p>
@@ -399,6 +410,7 @@ function construireLigneMedicament(medicament, aujourdHui) {
       ${plaquetteDesJours(medicament, aujourdHui, statut)}
       <div class="medicament__actions">
         ${boutonDebut}
+        ${boutonPause}
         <bouton-action icone="crayon" variante="petit" action="modifier-medicament" libelle="Modifier"></bouton-action>
         <bouton-action icone="corbeille" variante="petit danger" action="supprimer-medicament" libelle="Supprimer"></bouton-action>
       </div>
@@ -672,31 +684,32 @@ function posologieEnSaisie() {
 }
 
 /**
- * Les cases suivent les moments écrits dans la posologie, et signalent l'écart
- * avec le nombre de prises qu'elle annonce. Rien n'est coché d'office : seuls
- * les moments choisis finiront écrits dans la posologie.
+ * Aide des moments de prise, commune à la saisie et à l'aperçu d'analyse : dit
+ * ce que la posologie nomme, combien elle annonce de prises, et la cadence ou
+ * la durée qu'elle contient.
  */
-function majAideMoments() {
-  const posologie = posologieEnSaisie();
+function texteAideMoments(posologie, coches) {
   const duree = extraireDuree(posologie);
   const nommes = momentsNommes(posologie);
-  const coches = momentsCoches();
   const annoncees = nombrePrisesParJour(posologie);
   let aide = "";
   if (nommes.length) {
     aide = `Lus dans la posologie : ${momentsEnClair(nommes)}.`;
+  } else if (annoncees > 1) {
+    aide = coches.length
+      ? `La posologie annonce ${annoncees} prises par jour : ${momentsEnClair(coches)}.`
+      : `La posologie annonce ${annoncees} prises par jour : choisissez leurs moments.`;
   } else if (!coches.length) {
-    aide =
-      annoncees > 1
-        ? `La posologie annonce ${annoncees} prises par jour : choisissez leurs moments.`
-        : "Sans moment choisi, le médicament compte une prise « Sans horaire ».";
-  } else if (annoncees !== coches.length) {
-    aide = `La posologie annonce ${annoncees} prise${annoncees > 1 ? "s" : ""} par jour, ${coches.length} moment${coches.length > 1 ? "s" : ""} coché${coches.length > 1 ? "s" : ""}.`;
+    aide = "Sans moment choisi, le médicament compte une prise « Sans horaire ».";
   }
   const cadence = cadencePrises(posologie);
   if (cadence) aide = `${aide ? `${aide} ` : ""}Cadence : ${libelleCadence(cadence)}.`;
   if (duree) aide = `${aide ? `${aide} ` : ""}Durée lue dans la posologie : ${duree} jours.`;
-  elements.aideMoments.textContent = aide;
+  return aide;
+}
+
+function majAideMoments() {
+  elements.aideMoments.textContent = texteAideMoments(posologieEnSaisie(), momentsCoches());
 }
 
 function preparerMoments() {
@@ -1029,6 +1042,45 @@ function ouvrirAnalyse(messageAttente) {
   if (!elements.dialogueAnalyse.open) elements.dialogueAnalyse.showModal();
 }
 
+const MOMENTS_ANALYSE = [
+  ["matin", "Matin"],
+  ["midi", "Midi"],
+  ["soir", "Soir"],
+  ["nuit", "Nuit"]
+];
+
+function casesMomentsAnalyse() {
+  return MOMENTS_ANALYSE.map(
+    ([cle, libelle]) =>
+      `<label class="moment"><input type="checkbox" data-champ="moment" value="${cle}"><span class="moment__libelle">${libelle}</span></label>`
+  ).join("");
+}
+
+function momentsLigneAnalyse(ligne) {
+  return Array.from(ligne.querySelectorAll('[data-champ="moment"]'))
+    .filter((coche) => coche.checked)
+    .map((coche) => coche.value);
+}
+
+function majAideAnalyse(ligne) {
+  const aide = ligne && ligne.querySelector('[data-champ="aideMoments"]');
+  const posologie = ligne && ligne.querySelector('[data-champ="posologie"]');
+  if (!aide || !posologie) return;
+  aide.textContent = texteAideMoments(posologie.value, momentsLigneAnalyse(ligne));
+}
+
+/** Coche les moments lus ou annoncés par la posologie d'une ligne de l'aperçu. */
+function synchroniserMomentsAnalyse(ligne) {
+  if (!ligne) return;
+  const posologie = ligne.querySelector('[data-champ="posologie"]');
+  if (!posologie) return;
+  const proposes = momentsDePosologie(posologie.value).filter((moment) => moment !== "journee");
+  ligne.querySelectorAll('[data-champ="moment"]').forEach((coche) => {
+    coche.checked = proposes.includes(coche.value);
+  });
+  majAideAnalyse(ligne);
+}
+
 /** Ajoute une ligne éditable (un médicament détecté) dans l'aperçu. */
 function ajouterLigneAnalyse(valeurs) {
   const ligne = document.createElement("div");
@@ -1042,6 +1094,10 @@ function ajouterLigneAnalyse(valeurs) {
              placeholder="Médicament" aria-label="Médicament" value="${echapper(valeurs.nom || "")}">
       <textarea class="champ__saisie champ__saisie--zone" data-champ="posologie" rows="2" maxlength="220"
                 placeholder="Posologie" aria-label="Posologie">${echapper(valeurs.posologie || "")}</textarea>
+      <div class="ligne-analyse__moments" role="group" aria-label="Moments de prise">
+        ${casesMomentsAnalyse()}
+      </div>
+      <span class="champ__aide" data-champ="aideMoments" aria-live="polite"></span>
       <div class="ligne-analyse__pied">
         <label class="ligne-analyse__a-vie">
           <input type="checkbox" data-champ="sansFin"${sansFin(valeurs) ? " checked" : ""}>
@@ -1060,6 +1116,7 @@ function ajouterLigneAnalyse(valeurs) {
     </div>`;
   elements.listeAnalyse.appendChild(ligne);
   appliquerDureeAnalyse(ligne);
+  synchroniserMomentsAnalyse(ligne);
   majBoutonAnalyse();
   return ligne;
 }
@@ -1248,15 +1305,27 @@ elements.listeAnalyse.addEventListener("input", (evenement) => {
     champDuree.dataset.regleeALaMain = "oui";
     return;
   }
-  if (evenement.target.dataset.champ !== "posologie" || champDuree.dataset.regleeALaMain) return;
+  if (evenement.target.dataset.champ !== "posologie") return;
+  synchroniserMomentsAnalyse(ligne);
+  if (champDuree.dataset.regleeALaMain) return;
   const duree = extraireDuree(evenement.target.value);
   if (duree) champDuree.value = duree;
 });
 
 elements.listeAnalyse.addEventListener("change", (evenement) => {
   const champ = evenement.target.dataset.champ;
+  const ligne = evenement.target.closest(".ligne-analyse");
   if (champ === "sansFin") {
-    appliquerDureeAnalyse(evenement.target.closest(".ligne-analyse"));
+    appliquerDureeAnalyse(ligne);
+    return;
+  }
+  if (champ === "moment") {
+    const posologie = ligne.querySelector('[data-champ="posologie"]').value;
+    if (!evenement.target.checked && momentsNommes(posologie).includes(evenement.target.value)) {
+      evenement.target.checked = true;
+      notifier(`« ${libelleMoment(evenement.target.value)} » est écrit dans la posologie : retirez-le du texte pour le changer.`, "info");
+    }
+    majAideAnalyse(ligne);
     return;
   }
   if (champ === "retenir") majBoutonAnalyse();
@@ -1276,7 +1345,7 @@ elements.formulaireAnalyse.addEventListener("submit", (evenement) => {
     ajouts.push({
       id: creerId(),
       nom,
-      posologie: ligne.querySelector('[data-champ="posologie"]').value.trim(),
+      posologie: completerPosologie(ligne.querySelector('[data-champ="posologie"]').value.trim(), momentsLigneAnalyse(ligne)),
       dureeJours: Math.min(Math.max(duree || 7, 1), 365),
       sansFin: ligne.querySelector('[data-champ="sansFin"]').checked,
       debut: null
@@ -1377,6 +1446,29 @@ elements.contenu.addEventListener("click", (evenement) => {
     case "modifier-medicament":
       ouvrirDialogueMedicament(idMaladie, idMedicament);
       break;
+
+    case "mettre-en-pause": {
+      const maladie = trouverMaladie(idMaladie);
+      const medicament = maladie && maladie.medicaments.find((m) => m.id === idMedicament);
+      if (!medicament) break;
+      medicament.pause = { debut: aujourdHuiISO(), fin: null };
+      sauvegarder();
+      rendre();
+      notifier(`« ${medicament.nom} » en pause : il sort de la timeline jusqu'à « Reprendre ».`);
+      break;
+    }
+
+    case "reprendre-medicament": {
+      const maladie = trouverMaladie(idMaladie);
+      const medicament = maladie && maladie.medicaments.find((m) => m.id === idMedicament);
+      if (!medicament) break;
+      reprendreApresPause(medicament);
+      sauvegarder();
+      rendre();
+      const fin = finMedicament(medicament);
+      notifier(fin ? `« ${medicament.nom} » repris : fin le ${formaterDate(fin)}.` : `« ${medicament.nom} » repris.`);
+      break;
+    }
 
     case "modifier-maladie":
       if (idMaladie) ouvrirDialogueMaladie(idMaladie);

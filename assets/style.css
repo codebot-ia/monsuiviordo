@@ -599,6 +599,7 @@ svg.carte__chevron {
 }
 .pastille--en-cours { color: var(--ok); }
 .pastille--attente { color: var(--attente); }
+.pastille--pause { color: var(--attente); }
 .pastille--termine { color: var(--texte-muet); }
 
 /* ------------------------------------------------------------------- boutons */
@@ -1047,6 +1048,7 @@ svg.vide__icone { display: block; margin: 0 auto var(--e4); color: var(--texte-m
 }
 
 .ligne-analyse__champs { display: grid; gap: var(--e2); min-width: 0; }
+.ligne-analyse__moments { display: flex; flex-wrap: wrap; gap: var(--e2); }
 
 .ligne-analyse__pied {
   display: flex;
@@ -1553,7 +1555,7 @@ svg.vide__icone { display: block; margin: 0 auto var(--e4); color: var(--texte-m
     gap: var(--e1);
   }
   .carte__barre { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .medicament__actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .medicament__actions { grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); }
   .carte__barre > bouton-action > .bouton,
   .medicament__actions > bouton-action > .bouton {
     width: 100%;

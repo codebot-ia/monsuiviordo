@@ -123,6 +123,16 @@ function borneDuree(valeur) {
   return Math.min(Math.round(duree), 365);
 }
 
+function jourValide(valeur) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(valeur)) ? String(valeur) : null;
+}
+
+function normaliserPause(pause) {
+  const debut = pause && jourValide(pause.debut);
+  if (!debut) return null;
+  return { debut, fin: jourValide(pause.fin) };
+}
+
 /**
  * Nettoie des données lues (stockage local ou sauvegarde importée) :
  * champs attendus uniquement, types corrigés, ids uniques.
@@ -150,7 +160,8 @@ export function normaliserDonnees(brut) {
               posologie: texteSur(medicament.posologie, 120),
               dureeJours: borneDuree(medicament.dureeJours),
               sansFin: medicament.sansFin === true,
-              debut
+              debut,
+              pause: normaliserPause(medicament.pause)
             };
           })
       };
@@ -467,21 +478,34 @@ const ORDRE_MOMENTS = MOMENTS_PRISE.map((moment) => moment.cle);
 
 const NOMBRES_LETTRES = { un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6 };
 const PRISES_MAX_JOUR = 6;
-const MOTIF_FREQUENCE = /\b(\d+|une?|deux|trois|quatre|cinq|six)\s*(?:fois|prises?)\s*(?:par|\/)\s*(?:jour|24\s*h)/i;
+const EN_MOT = "\\d+|une?|deux|trois|quatre|cinq|six";
+const MOTIF_FREQUENCE_ETENDUE = new RegExp(
+  `\\b(${EN_MOT})\\s*(?:à|-)\\s*(${EN_MOT})\\s*(?:fois|prises?)\\s*(?:par|\\/)\\s*(?:jour|24\\s*h)`,
+  "i"
+);
+const MOTIF_FREQUENCE = new RegExp(`\\b(${EN_MOT})\\s*(?:fois|prises?)\\s*(?:par|\\/)\\s*(?:jour|24\\s*h)`, "i");
+
+function nombreAnnonce(brut) {
+  const nombre = NOMBRES_LETTRES[String(brut || "").toLowerCase()] || Number.parseInt(brut, 10);
+  return Number.isFinite(nombre) && nombre > 0 ? nombre : 1;
+}
 
 /**
  * Nombre de prises par jour annoncé par une posologie (« 2 fois par jour » vaut
- * deux). Sert d'indication à la saisie, jamais à créer des prises : une prise
- * n'existe dans la journée que si la posologie nomme son moment. Une dose
- * unique de plusieurs unités (« 2 comprimés par jour ») reste une seule prise.
+ * deux, « 3 à 4 fois par jour » trois : on retient le bas de la fourchette).
+ * Une dose unique de plusieurs unités (« 2 comprimés par jour ») reste une
+ * seule prise.
  */
 export function nombrePrisesParJour(posologie) {
-  const correspondance = String(posologie || "").match(MOTIF_FREQUENCE);
+  const texte = String(posologie || "");
+  const etendue = texte.match(MOTIF_FREQUENCE_ETENDUE);
+  if (etendue) {
+    const bas = Math.min(nombreAnnonce(etendue[1]), nombreAnnonce(etendue[2]));
+    return Math.min(bas, PRISES_MAX_JOUR);
+  }
+  const correspondance = texte.match(MOTIF_FREQUENCE);
   if (!correspondance) return 1;
-  const brut = correspondance[1].toLowerCase();
-  const nombre = NOMBRES_LETTRES[brut] || Number.parseInt(brut, 10);
-  if (!Number.isFinite(nombre) || nombre < 1) return 1;
-  return Math.min(nombre, PRISES_MAX_JOUR);
+  return Math.min(nombreAnnonce(correspondance[1]), PRISES_MAX_JOUR);
 }
 
 /** Moments nommés par une posologie, dans l'ordre de la journée (vide si aucun). */
@@ -490,10 +514,24 @@ export function momentsNommes(posologie) {
   return MOMENTS_PRISE.filter((moment) => moment.motif && moment.motif.test(texte)).map((moment) => moment.cle);
 }
 
-/** Moments de prise d'une posologie : ceux qu'elle nomme, sinon « journee ». */
+// Répartition retenue quand la posologie annonce des prises sans nommer leurs
+// moments : deux prises matin et soir, trois matin, midi et soir.
+const REPARTITION_MOMENTS = {
+  2: ["matin", "soir"],
+  3: ["matin", "midi", "soir"],
+  4: ["matin", "midi", "soir", "nuit"]
+};
+
+/**
+ * Moments de prise d'une posologie : ceux qu'elle nomme, sinon une répartition
+ * du nombre de prises qu'elle annonce (« 3 fois par jour » donne matin, midi et
+ * soir), sinon « journee ».
+ */
 export function momentsDePosologie(posologie) {
   const trouves = momentsNommes(posologie);
-  return trouves.length ? trouves : ["journee"];
+  if (trouves.length) return trouves;
+  const annoncees = nombrePrisesParJour(posologie);
+  return annoncees > 1 ? REPARTITION_MOMENTS[Math.min(annoncees, 4)].slice() : ["journee"];
 }
 
 const MOTIF_PAR_MOIS = /\bpar\s+mois\b|\btous\s+les\s+mois\b/i;
@@ -697,9 +735,34 @@ export function libelleMoment(moment) {
   return trouve ? trouve.libelle : "Sans horaire";
 }
 
+/**
+ * Vrai si le médicament est en pause à cette date : il sort alors de la
+ * timeline et des rappels, sans changer sa date de fin.
+ */
+export function enPause(medicament, jour = aujourdHuiISO()) {
+  const pause = medicament && medicament.pause;
+  if (!pause || !pause.debut) return false;
+  if (jour < pause.debut) return false;
+  return !pause.fin || jour <= pause.fin;
+}
+
+/**
+ * Reprise après pause : les jours passés en pause s'ajoutent à la durée, sinon
+ * le traitement perdrait les jours restants qu'il n'a pas pu prendre.
+ */
+export function reprendreApresPause(medicament, aujourdHui = aujourdHuiISO()) {
+  if (!medicament || !medicament.pause || !medicament.pause.debut) return medicament;
+  const dernierJour = medicament.pause.fin && medicament.pause.fin < aujourdHui ? medicament.pause.fin : ajouterJours(aujourdHui, -1);
+  const perdus = Math.max(0, Math.round((depuisISO(dernierJour) - depuisISO(medicament.pause.debut)) / MS_PAR_JOUR) + 1);
+  if (!sansFin(medicament)) medicament.dureeJours = borneDuree(Number(medicament.dureeJours) + perdus);
+  medicament.pause = null;
+  return medicament;
+}
+
 /** Vrai si le médicament est à prendre ce jour-là : de son début à sa fin, ou sans limite. */
 export function actifLe(medicament, jour) {
   if (!medicament || !medicament.debut) return false;
+  if (enPause(medicament, jour)) return false;
   if (sansFin(medicament)) return jour >= medicament.debut;
   const fin = finMedicament(medicament);
   if (!fin) return false;
