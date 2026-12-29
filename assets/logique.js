@@ -617,6 +617,22 @@ function prochaineCadence(cadence, depuis) {
 }
 
 /**
+ * Jours où la prise `cle` a été cochée, de `debut` inclus à `fin` exclu. Quand
+ * le suivi sait les lister (`estFaite.jours(cle)`, triés), on s'en sert : le
+ * calendrier va loin, et relire chaque jour depuis le début figerait l'écran.
+ */
+function joursDePrise(estFaite, cle, debut, fin) {
+  if (typeof estFaite.jours === "function") {
+    return estFaite.jours(cle).filter((jour) => jour >= debut && jour < fin);
+  }
+  const jours = [];
+  for (let curseur = debut; curseur < fin; curseur = ajouterJours(curseur, 1)) {
+    if (estFaite(curseur, cle)) jours.push(curseur);
+  }
+  return jours;
+}
+
+/**
  * Ancre de la cadence pour la prise `cle` au jour donné : une prise faite en
  * retard décale les suivantes d'autant, une prise cochée le jour même ne
  * décale rien avant le lendemain. Rend `{ ancre, suivante }` — le dernier jour
@@ -629,10 +645,7 @@ export function ancreCadence(medicament, cle, jour, estFaite) {
   if (cadence.periode !== "mois" && cadence.jours <= 1) return null;
   if (jour < medicament.debut) return null;
   const faite = typeof estFaite === "function" ? estFaite : () => false;
-  const prises = [];
-  for (let curseur = medicament.debut; curseur < jour; curseur = ajouterJours(curseur, 1)) {
-    if (faite(curseur, cle)) prises.push(curseur);
-  }
+  const prises = joursDePrise(faite, cle, medicament.debut, jour);
   let ancre = medicament.debut;
   let suivante = medicament.debut;
   let index = 0;
@@ -816,6 +829,53 @@ export function prochaineJourneeDePrise(maladies, depuis, estFaite, horizon = 62
     if (prises.length) return { jour, prises };
   }
   return null;
+}
+
+/** Lundi de la semaine d'un jour ISO. */
+export function lundiDe(jour) {
+  return ajouterJours(jour, -((depuisISO(jour).getDay() + 6) % 7));
+}
+
+/** Les 42 jours (six semaines, du lundi au dimanche) de la grille d'un mois ; `mois` va de 0 à 11. */
+export function joursDuMois(annee, mois) {
+  const premier = lundiDe(versISO(new Date(annee, mois, 1, 12)));
+  return Array.from({ length: 42 }, (_, index) => ajouterJours(premier, index));
+}
+
+/**
+ * Raccourcis du calendrier : dates à venir des traitements en cours (prochaine
+ * prise d'une cadence espacée, fin), de la plus proche à la plus lointaine, puis
+ * leurs débuts, du plus récent au plus ancien. Les médicaments qui partagent la
+ * même date sont réunis. Rend `[{ type, jour, noms }]`.
+ */
+export function datesUtiles(maladies, aujourdHui = aujourdHuiISO(), estFaite, maximum = { avenir: 4, debuts: 2 }) {
+  const dates = new Map();
+  const noter = (type, jour, nom) => {
+    const cle = `${type}|${jour}`;
+    if (!dates.has(cle)) dates.set(cle, { type, jour, noms: [] });
+    const { noms } = dates.get(cle);
+    if (!noms.includes(nom)) noms.push(nom);
+  };
+  (maladies || []).forEach((maladie) => {
+    (maladie.medicaments || []).forEach((medicament) => {
+      if (etatMedicament(medicament, aujourdHui) !== "en-cours" || enPause(medicament, aujourdHui)) return;
+      const cadence = cadencePrises(medicament.posologie);
+      if (cadence && (cadence.periode === "mois" || cadence.jours > 1)) {
+        const seul = [{ ...maladie, medicaments: [medicament] }];
+        const prochaine = prochaineJourneeDePrise(seul, ajouterJours(aujourdHui, 1), estFaite, 100);
+        if (prochaine) noter("prise", prochaine.jour, medicament.nom);
+      }
+      const fin = finMedicament(medicament);
+      if (fin && fin > aujourdHui) noter("fin", fin, medicament.nom);
+      if (medicament.debut < aujourdHui) noter("debut", medicament.debut, medicament.nom);
+    });
+  });
+  const parJour = (a, b) => (a.jour < b.jour ? -1 : a.jour > b.jour ? 1 : 0);
+  const toutes = [...dates.values()].sort(parJour);
+  return [
+    ...toutes.filter((date) => date.type !== "debut").slice(0, maximum.avenir),
+    ...toutes.filter((date) => date.type === "debut").reverse().slice(0, maximum.debuts)
+  ];
 }
 
 /** Résumé textuel de l'état général, pour l'en-tête. */

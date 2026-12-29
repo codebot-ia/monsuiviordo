@@ -5,7 +5,7 @@ const RACINE = new URL("./", self.location).pathname;
 // caches doivent donc être préfixés par le périmètre, sinon les deux versions
 // se marcheraient dessus.
 const PERIMETRE = RACINE.replace(/^\/+/, "").replace(/\/+$/, "").replace(/\//g, "-");
-const BASE_CACHE = "monsuiviordo-v1.23.0";
+const BASE_CACHE = "monsuiviordo-v1.24.0";
 // Préfixe des caches de CE périmètre : la prod (« monsuiviordo-v… ») ne touche
 // jamais aux caches de la préprod (« monsuiviordo-preprod@monsuiviordo-v… »).
 const PREFIXE_CACHE = PERIMETRE ? `${PERIMETRE}@monsuiviordo-v` : "monsuiviordo-v";
@@ -19,6 +19,7 @@ const FICHIERS_APPLICATION = [
   "./assets/app.js",
   "./assets/composants.js",
   "./assets/logique.js",
+  "./assets/barre-jour.js",
   "./assets/traitement-image.js",
   "./assets/scan.js",
   "./assets/cadrage.js",

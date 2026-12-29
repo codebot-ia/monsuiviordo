@@ -38,8 +38,10 @@ import {
   reprendreApresPause,
   resumer,
   prochainsRappels,
-  texteRappel
+  texteRappel,
+  datesUtiles
 } from "./logique.js";
+import { creerCalendrier, creerRuban, libelleJourAbrege, libelleJourComplet } from "./barre-jour.js";
 import { SERVEUR_RAPPELS, abonner, chiffrer, cleChiffrement, envoyerProgramme, retirerAppareil } from "./rappels.js";
 import { demarrerScan } from "./scan.js";
 import { demanderCadrage } from "./cadrage.js";
@@ -65,12 +67,15 @@ const elements = {
   vide: document.getElementById("vide"),
   resume: document.getElementById("resume"),
   vueJour: document.getElementById("vue-jour"),
+  jourTitre: document.getElementById("jour-titre"),
   jourDate: document.getElementById("jour-date"),
+  jourDateAbregee: document.getElementById("jour-date-abregee"),
   jourCompte: document.getElementById("jour-compte"),
+  jourAnnonce: document.getElementById("jour-annonce"),
+  calendrier: document.getElementById("calendrier"),
   rubanJours: document.getElementById("ruban-jours"),
   jourCorps: document.getElementById("jour-corps"),
   boutonAujourdhui: document.getElementById("bouton-aujourdhui"),
-  champJour: document.getElementById("champ-jour"),
   notifications: document.getElementById("notifications"),
   boutonImprimerTout: document.getElementById("bouton-imprimer-tout"),
   boutonNouvelleMaladie: document.getElementById("bouton-nouvelle-maladie"),
@@ -293,7 +298,9 @@ function appliquerVue() {
   document.querySelectorAll(".vues__bouton").forEach((bouton) => {
     bouton.setAttribute("aria-selected", String(bouton.dataset.vue === vue));
   });
+  oublierBilans();
   if (surJour) rendreJour();
+  else calendrier.fermer();
 }
 
 function texteSousTitre(maladie, aujourdHui) {
@@ -435,13 +442,33 @@ function construireLigneMedicament(medicament, aujourdHui) {
 /* ------------------------------------------------------------------ vue du jour */
 
 const CLE_PRISES = "monsuiviordo.prises.v1";
-const JOURS_COURTS = ["dim", "lun", "mar", "mer", "jeu", "ven", "sam"];
-const CASES_RUBAN = 7; // jours visibles dans le ruban, le jour affiché au centre
-const JOURS_MEMOIRE = 60; // au-delà, les cases cochées ne servent plus à rien
+const CLE_SUIVI_DEPUIS = "monsuiviordo.suivi-depuis.v1";
+const JOURS_MEMOIRE = 365; // les cases cochées sont gardées un an
+const ANCIENNE_MEMOIRE = 60; // jusqu'à la 1.23, elles étaient effacées au bout de 60 jours
 
 let vue = "jour";
 let jourAffiche = aujourdHuiISO();
 let prisesCochees = chargerPrises();
+const suiviDepuis = lireSuiviDepuis();
+
+// Bilan de chaque jour affiché par le ruban et le calendrier. Vidé dès qu'un
+// traitement ou une prise change ; changer de jour le réutilise.
+const bilansJours = new Map();
+const joursCoches = new Map(); // clé de prise -> jours cochés, triés
+
+function oublierBilans() {
+  bilansJours.clear();
+  joursCoches.clear();
+}
+
+const ruban = creerRuban({ hote: elements.rubanJours, decrire: bilanDuJour, auRepos: signalerRetour });
+const calendrier = creerCalendrier({
+  hote: elements.calendrier,
+  declencheur: elements.jourTitre,
+  decrire: bilanDuJour,
+  jourChoisi: () => jourAffiche,
+  raccourcis: () => datesUtiles(etat.maladies, aujourdHuiISO(), priseFaiteLe)
+});
 
 function chargerPrises() {
   try {
@@ -453,8 +480,30 @@ function chargerPrises() {
   }
 }
 
+/**
+ * Premier jour dont le suivi est complet sur cet appareil. Les versions
+ * précédentes ont effacé les cases plus anciennes : sans ce repère, ces jours
+ * passeraient pour des oublis.
+ */
+function lireSuiviDepuis() {
+  const defaut = ajouterJours(aujourdHuiISO(), -ANCIENNE_MEMOIRE);
+  try {
+    const note = window.localStorage.getItem(CLE_SUIVI_DEPUIS);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(note || "")) return note;
+    window.localStorage.setItem(CLE_SUIVI_DEPUIS, defaut);
+  } catch (erreur) {
+    console.warn("Repère du suivi non enregistré", erreur);
+  }
+  return defaut;
+}
+
+/** Premier jour dont les cases cochées sont encore gardées. */
+function limiteMemoire() {
+  return ajouterJours(aujourdHuiISO(), -JOURS_MEMOIRE);
+}
+
 function sauvegarderPrises() {
-  const limite = ajouterJours(aujourdHuiISO(), -JOURS_MEMOIRE);
+  const limite = limiteMemoire();
   Object.keys(prisesCochees).forEach((jour) => {
     if (jour < limite) delete prisesCochees[jour];
   });
@@ -481,11 +530,45 @@ function priseFaiteLe(jour, cle) {
   return priseCochee(cle, jour);
 }
 
+/** Jours où la prise est cochée, triés : évite de relire chaque jour depuis le début. */
+priseFaiteLe.jours = (cle) => {
+  if (!joursCoches.has(cle)) {
+    joursCoches.set(cle, Object.keys(prisesCochees).filter((jour) => priseCochee(cle, jour)).sort());
+  }
+  return joursCoches.get(cle);
+};
+
+/** Prises d'un jour : nombre, faites, et `connu` faux quand leur suivi n'est pas gardé. */
+function bilanDuJour(jour) {
+  if (!bilansJours.has(jour)) {
+    const aujourdHui = aujourdHuiISO();
+    const prises = prisesDuJourEtRetards(etat.maladies, jour, aujourdHui);
+    const faites = prises.filter((prise) => priseFaite(prise, jour)).length;
+    bilansJours.set(jour, {
+      total: prises.length,
+      faites,
+      connu: jour >= limiteMemoire() && (faites > 0 || jour >= suiviDepuis)
+    });
+  }
+  return bilansJours.get(jour);
+}
+
+/** « Aujourd'hui » s'estompe quand il n'y a nulle part où revenir. */
+function signalerRetour() {
+  const aujourdHui = aujourdHuiISO();
+  elements.boutonAujourdhui.toggleAttribute("data-ici", jourAffiche === aujourdHui && ruban.estVisible(aujourdHui));
+}
+
 function basculerPrise(cle) {
+  if (jourAffiche < limiteMemoire()) {
+    notifier("Les prises sont gardées un an : ce jour est trop ancien pour être coché.", "info");
+    return;
+  }
   const liste = Array.isArray(prisesCochees[jourAffiche]) ? prisesCochees[jourAffiche] : [];
   const desormais = liste.includes(cle) ? liste.filter((item) => item !== cle) : [...liste, cle];
   prisesCochees[jourAffiche] = desormais;
   if (!desormais.length) delete prisesCochees[jourAffiche];
+  oublierBilans();
   sauvegarderPrises();
   rendreJour();
 }
@@ -525,16 +608,20 @@ function texteJourVide() {
 function rendreJour() {
   const aujourdHui = aujourdHuiISO();
   const prises = prisesDuJourEtRetards(etat.maladies, jourAffiche, aujourdHui);
-  const faites = prises.filter((prise) => priseFaite(prise)).length;
+  const { total, faites, connu } = bilanDuJour(jourAffiche);
+  const pluriel = total > 1 ? "s" : "";
+  let compte = "aucune prise";
+  if (total) compte = connu ? `${faites} sur ${total} prise${pluriel}` : `${total} prise${pluriel} prévue${pluriel}`;
+  const date = libelleJourComplet(jourAffiche);
 
-  elements.jourDate.textContent = libelleJourLong(jourAffiche);
-  elements.jourCompte.textContent = prises.length
-    ? `${faites} sur ${prises.length} prise${prises.length > 1 ? "s" : ""}`
-    : etat.maladies.length ? "aucune prise prévue" : "aucun traitement suivi";
-  elements.champJour.value = jourAffiche;
-  elements.boutonAujourdhui.toggleAttribute("data-masque", jourAffiche === aujourdHui);
+  elements.jourDate.textContent = date;
+  elements.jourDateAbregee.textContent = libelleJourAbrege(jourAffiche);
+  elements.jourCompte.textContent = compte;
+  elements.jourTitre.setAttribute("aria-label", `${date}, ${compte}, ouvrir le calendrier`);
+  elements.jourAnnonce.textContent = `${date}, ${compte}`;
 
-  rendreRuban(aujourdHui);
+  ruban.actualiser(jourAffiche);
+  signalerRetour();
 
   elements.jourCorps.replaceChildren();
   if (!prises.length) {
@@ -561,34 +648,6 @@ function rendreJour() {
     bande.appendChild(liste);
     elements.jourCorps.appendChild(bande);
   });
-}
-
-function rendreRuban(aujourdHui) {
-  const debut = ajouterJours(jourAffiche, -Math.floor(CASES_RUBAN / 2));
-  elements.rubanJours.replaceChildren();
-  for (let index = 0; index < CASES_RUBAN; index += 1) {
-    const jour = ajouterJours(debut, index);
-    const items = prisesDuJourEtRetards(etat.maladies, jour, aujourdHui);
-    const faites = items.filter((prise) => priseFaite(prise, jour)).length;
-    const part = items.length ? Math.round((faites / items.length) * 100) : 0;
-    const puce = document.createElement("li");
-    const bouton = document.createElement("button");
-    bouton.type = "button";
-    bouton.dataset.action = "jour-choisir";
-    bouton.dataset.jour = jour;
-    bouton.className = `ruban__jour${jour === jourAffiche ? " ruban__jour--choisi" : ""}`;
-    if (jour === aujourdHui) bouton.setAttribute("aria-current", "date");
-    bouton.setAttribute("aria-label", `${libelleJourLong(jour)}, ${items.length} prise${items.length > 1 ? "s" : ""}, ${faites} faite${faites > 1 ? "s" : ""}`);
-    bouton.innerHTML = `
-      <span class="ruban__lettre">${JOURS_COURTS[depuisISO(jour).getDay()]}</span>
-      <span class="ruban__nombre">${Number(jour.slice(8, 10))}</span>
-      <span class="ruban__jauge${items.length ? "" : " ruban__jauge--vide"}" aria-hidden="true">
-        <span class="ruban__jauge-part" style="width:${part}%"></span>
-      </span>
-    `;
-    puce.appendChild(bouton);
-    elements.rubanJours.appendChild(puce);
-  }
 }
 
 function construirePrise(prise) {
@@ -646,27 +705,12 @@ function revelerTraitement(idMaladie, ligne = null) {
   if (bascule) bascule.focus({ preventScroll: true });
 }
 
-function changerJour(nouveau) {
+function changerJour(nouveau, options) {
   jourAffiche = nouveau;
   rendreJour();
+  ruban.montrer(nouveau, options);
+  signalerRetour();
 }
-
-// Le champ de date ne se voit pas : sur ordinateur, son clic n'ouvre pas le
-// calendrier tout seul, il faut le demander. Sur téléphone, le navigateur
-// ouvre le sien, et le redemander le refermerait.
-elements.champJour.addEventListener("click", () => {
-  if (typeof elements.champJour.showPicker !== "function") return;
-  if (!window.matchMedia("(pointer: fine)").matches) return;
-  try {
-    elements.champJour.showPicker();
-  } catch (erreur) {
-    console.warn("Calendrier non ouvert", erreur);
-  }
-});
-
-elements.champJour.addEventListener("change", () => {
-  if (elements.champJour.value) changerJour(elements.champJour.value);
-});
 
 /* ------------------------------------------------------------------ dialogues */
 
@@ -1538,12 +1582,18 @@ document.addEventListener("click", (evenement) => {
     return;
   }
   if (action === "jour-choisir") {
-    if (bouton.dataset.jour) changerJour(bouton.dataset.jour);
+    if (!bouton.dataset.jour) return;
+    if (calendrier.contient(bouton)) calendrier.fermer({ rendreFocus: true });
+    changerJour(bouton.dataset.jour);
+    return;
+  }
+  if (action === "calendrier") {
+    calendrier.basculer();
     return;
   }
   if (action === "jour-precedent") changerJour(ajouterJours(jourAffiche, -1));
   else if (action === "jour-suivant") changerJour(ajouterJours(jourAffiche, 1));
-  else if (action === "jour-aujourdhui") changerJour(aujourdHuiISO());
+  else if (action === "jour-aujourdhui") changerJour(aujourdHuiISO(), { centre: true });
 });
 
 // Installation en application (Android/Chrome) quand le navigateur le propose.

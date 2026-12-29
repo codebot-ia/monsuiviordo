@@ -30,7 +30,7 @@
     </script>
     <link rel="preload" href="./assets/polices/plex-sans-400.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="./assets/polices/plex-sans-500.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="./assets/style.css?v=1.23.0">
+    <link rel="stylesheet" href="./assets/style.css?v=1.24.0">
   </head>
   <body>
     <svg xmlns="http://www.w3.org/2000/svg" class="sprite-icones" aria-hidden="true" focusable="false">
@@ -117,19 +117,26 @@
 
       <section id="vue-jour" class="jour" aria-label="Prises du jour" hidden>
         <div class="jour__barre">
-          <button type="button" class="bouton bouton--discret jour__fleche" data-action="jour-precedent" aria-label="Jour précédent">
-            <icone-tabler nom="fleche-gauche" taille="18"></icone-tabler>
+          <button type="button" id="jour-titre" class="jour__titre" data-action="calendrier" aria-haspopup="dialog" aria-expanded="false" aria-controls="calendrier">
+            <span class="jour__date">
+              <span id="jour-date" class="jour__date-complete"></span>
+              <span id="jour-date-abregee" class="jour__date-abregee"></span>
+              <icone-tabler nom="chevron" taille="14"></icone-tabler>
+            </span>
+            <span id="jour-compte" class="jour__compte"></span>
           </button>
-          <div class="jour__entete">
-            <p id="jour-date" class="jour__date"></p>
-            <p id="jour-compte" class="jour__compte" aria-live="polite"></p>
-            <input id="champ-jour" class="jour__date-choix" type="date" aria-label="Choisir un jour">
+          <div class="jour__groupe" role="group" aria-label="Changer de jour">
+            <button type="button" class="bouton bouton--discret jour__fleche" data-action="jour-precedent" aria-label="Jour précédent">
+              <icone-tabler nom="fleche-gauche" taille="18"></icone-tabler>
+            </button>
+            <button type="button" id="bouton-aujourdhui" class="bouton bouton--discret jour__retour" data-action="jour-aujourdhui">Aujourd'hui</button>
+            <button type="button" class="bouton bouton--discret jour__fleche" data-action="jour-suivant" aria-label="Jour suivant">
+              <icone-tabler nom="fleche-droite" taille="18"></icone-tabler>
+            </button>
           </div>
-          <button type="button" class="bouton bouton--discret jour__fleche" data-action="jour-suivant" aria-label="Jour suivant">
-            <icone-tabler nom="fleche-droite" taille="18"></icone-tabler>
-          </button>
-          <bouton-action id="bouton-aujourdhui" class="jour__retour" icone="calendrier" variante="discret" action="jour-aujourdhui" libelle="Aujourd'hui"></bouton-action>
+          <div id="calendrier" class="calendrier" role="dialog" aria-label="Calendrier" hidden></div>
         </div>
+        <p id="jour-annonce" class="jour__annonce" aria-live="polite"></p>
         <ol id="ruban-jours" class="ruban" aria-label="Jours"></ol>
         <div id="jour-corps" class="jour__corps"></div>
       </section>
@@ -157,7 +164,7 @@
         vous les activez, qui partent chiffrés. Pensez à sauvegarder régulièrement, un nettoyage
         du navigateur efface le stockage local.
       </p>
-      <p class="pied__version" id="version-pied">Version 1.23.0<span id="mention-preprod" hidden></span></p>
+      <p class="pied__version" id="version-pied">Version 1.24.0<span id="mention-preprod" hidden></span></p>
     </footer>
 
     <dialog id="dialogue-maladie" class="dialogue" aria-labelledby="titre-dialogue-maladie">
@@ -347,6 +354,6 @@
 
     <div id="notifications" class="notifications" role="status" aria-live="polite"></div>
 
-    <script type="module" src="./assets/app.js?v=1.23.0"></script>
+    <script type="module" src="./assets/app.js?v=1.24.0"></script>
   </body>
 </html>
