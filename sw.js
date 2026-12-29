@@ -5,7 +5,7 @@ const RACINE = new URL("./", self.location).pathname;
 // caches doivent donc être préfixés par le périmètre, sinon les deux versions
 // se marcheraient dessus.
 const PERIMETRE = RACINE.replace(/^\/+/, "").replace(/\/+$/, "").replace(/\//g, "-");
-const BASE_CACHE = "monsuiviordo-v1.22.0";
+const BASE_CACHE = "monsuiviordo-v1.23.0";
 // Préfixe des caches de CE périmètre : la prod (« monsuiviordo-v… ») ne touche
 // jamais aux caches de la préprod (« monsuiviordo-preprod@monsuiviordo-v… »).
 const PREFIXE_CACHE = PERIMETRE ? `${PERIMETRE}@monsuiviordo-v` : "monsuiviordo-v";
@@ -197,6 +197,14 @@ async function lireRappel(donnees) {
   return JSON.parse(new TextDecoder().decode(clair));
 }
 
+// Images du rappel, inscrites dans le service worker : Android les demande à
+// l'affichage sans passer par le pré-cache, et un téléphone en veille n'a pas
+// toujours le réseau à ce moment-là. Il affichait alors une cloche et un « C »
+// (l'initiale de codebot-ia.github.io). Copies exactes de assets/icone-192.png
+// et assets/badge-96.png, vérifiées par tests/version.test.mjs.
+const ICONE_RAPPEL = "data:image/png;base64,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";
+const PASTILLE_RAPPEL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAYAAADimHc4AAABaUlEQVR42u3c7U0DMQwG4A7CIgzSQViEQRiERRgkxBJIx48iiHu9s/U8CyD5zdfFoZcLAAAAAAAAAFvP08v09uV1uk4q84DCv0/jho8pglGpHcQIH38Us0LFDiq+EHYQS8tYEEuW6iXFmj4WxX6hgkmxlIwEFUwaSY6nAhCAKgpAAAhAAAhAAAhAAAhAAAjgMb6b56OY6CVEs/9pKln4GHmrnayziSDKFX80U6bHHH3Y0VSJmfDbu50OTr0ndB79JWZB5gVDpdPRaQOoeNxs9dJCAAeL9bF78ePbxvnf98BtXb5+y7437XwSKvPWtONmHDO71MVcpxDKFX/7ZVz5aqLVvzxdF93j6mDl75btA+iICUAAAhCAAAQgAAEIQAACEIAABCAAASCAorLX2W41kzIvLU79gqGKGMGrAfj9uANngdF/Z//pMZft4XaYCbFpK/7Oe0IEsT0dxYiPGeJH+gAAAAAAAAB++ARGr2M69pzT2gAAAABJRU5ErkJggg==";
+
 self.addEventListener("push", (evenement) => {
   evenement.waitUntil(
     (async () => {
@@ -208,8 +216,8 @@ self.addEventListener("push", (evenement) => {
       }
       await self.registration.showNotification((rappel && rappel.titre) || "Rappel de prise", {
         body: (rappel && rappel.corps) || "Ouvre l'application pour voir tes prises.",
-        icon: "./assets/icone-192.png",
-        badge: "./assets/badge-96.png",
+        icon: ICONE_RAPPEL,
+        badge: PASTILLE_RAPPEL,
         lang: "fr",
         tag: "prise",
         data: { url: self.registration.scope }

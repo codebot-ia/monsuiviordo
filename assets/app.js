@@ -113,6 +113,7 @@ let chargementTesseract = null;
 let suppressionArmee = null; // clé du bouton « Supprimer » déjà cliqué une fois
 let minuteurSuppression = null;
 const cartesOuvertes = new Set(); // maladies dépliées (repliées par défaut)
+let terminesDeplies = false; // groupe « Terminés », replié à chaque ouverture
 let glisser = null; // { carte, bouton, x, y, actif, minuteur }
 let clicBloque = false; // vrai juste après un glisser, pour ne pas replier la carte
 
@@ -258,9 +259,22 @@ function rendre() {
     const compte = document.createElement("span");
     compte.className = "groupe__compte";
     compte.textContent = String(finis.length);
-    titre.append("Terminés", compte);
+    const chevron = document.createElement("icone-tabler");
+    chevron.className = "groupe__chevron";
+    chevron.setAttribute("nom", "chevron");
+    chevron.setAttribute("taille", "16");
+    const bascule = document.createElement("button");
+    bascule.type = "button";
+    bascule.className = "groupe__bascule";
+    bascule.dataset.action = "basculer-termines";
+    bascule.setAttribute("aria-expanded", String(terminesDeplies));
+    bascule.setAttribute("aria-controls", "liste-termines");
+    bascule.append("Terminés", compte, chevron);
+    titre.append(bascule);
     const liste = document.createElement("div");
+    liste.id = "liste-termines";
     liste.className = "liste";
+    liste.hidden = !terminesDeplies;
     for (const maladie of finis) liste.appendChild(construireCarte(maladie, aujourdHui));
     elements.termines.append(titre, liste);
   }
@@ -618,6 +632,8 @@ function changerVue(nouvelle) {
  */
 function revelerTraitement(idMaladie, ligne = null) {
   cartesOuvertes.add(idMaladie);
+  const maladie = trouverMaladie(idMaladie);
+  if (maladie && etatMaladie(maladie, aujourdHuiISO()) === "termine") terminesDeplies = true;
   changerVue("suivi");
   rendre();
   const carte = elements.contenu.querySelector(`[data-maladie="${idMaladie}"]`);
@@ -1389,6 +1405,12 @@ elements.contenu.addEventListener("click", (evenement) => {
       bouton.setAttribute("aria-expanded", String(desormaisOuverte));
       break;
     }
+
+    case "basculer-termines":
+      terminesDeplies = !terminesDeplies;
+      bouton.setAttribute("aria-expanded", String(terminesDeplies));
+      document.getElementById("liste-termines").hidden = !terminesDeplies;
+      break;
 
     case "ajouter-medicament":
       if (idMaladie) cartesOuvertes.add(idMaladie);

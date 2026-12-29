@@ -269,21 +269,48 @@ ul { padding: 0; list-style: none; }
 /* Groupe « Terminés » : les traitements finis, à part des traitements en cours. */
 .groupe { display: grid; gap: var(--e3); margin-top: var(--e4); }
 
-.groupe__titre {
+.groupe__titre { font-size: inherit; font-weight: inherit; }
+
+.groupe__bascule {
   display: flex;
   align-items: center;
   gap: var(--e2);
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--rayon-commande);
+  background: none;
+  font: inherit;
   font-size: var(--txs);
   font-weight: 500;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+  text-align: left;
   color: var(--texte-doux);
-}
-.groupe__titre::after {
-  content: "";
-  flex: 1 1 auto;
-  height: 1px;
-  background: var(--filet);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color var(--duree) var(--courbe);
+
+  /* le filet sépare le titre du chevron, qui reste au bord droit */
+  &::after {
+    content: "";
+    order: 1;
+    flex: 1 1 auto;
+    height: 1px;
+    background: var(--filet);
+  }
+
+  &:hover { color: var(--texte); }
+
+  & svg.groupe__chevron {
+    order: 2;
+    margin-right: var(--e4);
+    color: var(--texte-muet);
+    transition: transform var(--duree) var(--courbe);
+  }
+
+  &[aria-expanded="true"] svg.groupe__chevron { transform: rotate(180deg); }
 }
 .groupe__compte { color: var(--texte-muet); font-variant-numeric: tabular-nums; }
 
@@ -1356,7 +1383,7 @@ svg.vide__icone { display: block; margin: 0 auto var(--e4); color: var(--texte-m
     height: auto;
     display: flex;
     flex-direction: row;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
     gap: 10pt;
     padding: 0 0 6pt;
@@ -1364,7 +1391,7 @@ svg.vide__icone { display: block; margin: 0 auto var(--e4); color: var(--texte-m
     border: 0;
     border-bottom: 0.8pt solid var(--accent);
   }
-  .entete__marque { align-items: baseline; gap: 6pt; }
+  .entete__marque { gap: 6pt; }
   .entete__logo { width: 18pt; height: 18pt; border-radius: 3pt; }
   .entete__titre { font-size: 14pt; color: var(--accent-encre); }
   .entete__sous-titre,
@@ -1391,11 +1418,13 @@ svg.vide__icone { display: block; margin: 0 auto var(--e4); color: var(--texte-m
   /* La vue du jour masque la liste, mais « Imprimer tout » imprime le suivi. */
   .liste[hidden] { display: block !important; }
   #termines[hidden]:not(:empty) { display: block !important; }
+  .groupe__bascule { min-height: 0; margin-bottom: 6pt; }
 
   .carte__corps { display: block !important; padding: 0; }
   .carte__bascule { padding: 0; }
   .carte__entete-texte { display: flex; align-items: baseline; justify-content: space-between; gap: 10pt; }
   .carte__chevron,
+  .groupe__chevron,
   .carte__poignee,
   .carte__compte { display: none !important; }
 
