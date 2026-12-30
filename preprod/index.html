@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>MonSuiviSanté — traitements et rendez-vous</title>
+    <meta name="description" content="Suivez vos traitements et vos rendez-vous. Vos fiches restent sur votre appareil.">
+    <meta name="theme-color" content="#0f766e">
+    <link rel="manifest" href="./manifest.webmanifest">
+    <link rel="icon" href="./assets/icone-192.png" type="image/png">
+    <link rel="apple-touch-icon" href="./assets/icone-192.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="MonSuiviSanté">
+    <!-- Apparence appliquée avant le premier rendu : pas de flash de thème. -->
+    <script>
+      (function () {
+        var CLE = "monsuiviordo.apparence";
+        var choix = "auto";
+        try { choix = window.localStorage.getItem(CLE) || "auto"; } catch (e) {}
+        var sombre = window.matchMedia("(prefers-color-scheme: dark)");
+        function appliquer() {
+          var mode = choix === "auto" ? (sombre.matches ? "sombre" : "clair") : choix;
+          document.documentElement.dataset.theme = mode;
+          document.documentElement.dataset.apparence = choix;
+        }
+        window.__apparence = { lire: function () { return choix; } };
+        appliquer();
+        if (sombre.addEventListener) sombre.addEventListener("change", function () { if (choix === "auto") appliquer(); });
+      })();
+    </script>
+    <link rel="preload" href="./assets/polices/plex-sans-400.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="./assets/polices/plex-sans-500.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="./assets/style.css?v=1.26.0">
+  </head>
+  <body>
+    <svg xmlns="http://www.w3.org/2000/svg" class="sprite-icones" aria-hidden="true" focusable="false">
+  <!-- Tabler Icons v3.49.0 — licence MIT — généré par outils/generer-icones.mjs. Ne pas modifier à la main. -->
+  <symbol id="ico-plus" viewBox="0 0 24 24"><path d="M12 5l0 14" /> <path d="M5 12l14 0" /></symbol>
+  <symbol id="ico-scanner" viewBox="0 0 24 24"><path d="M5 12h14" /> <path d="M3 7v-2a2 2 0 0 1 2 -2h2" /> <path d="M3 17v2a2 2 0 0 0 2 2h2" /> <path d="M17 3h2a2 2 0 0 1 2 2v2" /> <path d="M17 21h2a2 2 0 0 0 2 -2v-2" /></symbol>
+  <symbol id="ico-imprimer" viewBox="0 0 24 24"><path d="M17 17h2a2 2 0 0 0 2 -2v-4a2 2 0 0 0 -2 -2h-14a2 2 0 0 0 -2 2v4a2 2 0 0 0 2 2h2" /> <path d="M17 9v-4a2 2 0 0 0 -2 -2h-6a2 2 0 0 0 -2 2v4" /> <path d="M7 15a2 2 0 0 1 2 -2h6a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-6a2 2 0 0 1 -2 -2l0 -4" /></symbol>
+  <symbol id="ico-corbeille" viewBox="0 0 24 24"><path d="M4 7l16 0" /> <path d="M10 11l0 6" /> <path d="M14 11l0 6" /> <path d="M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12" /> <path d="M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3" /></symbol>
+  <symbol id="ico-crayon" viewBox="0 0 24 24"><path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" /> <path d="M13.5 6.5l4 4" /></symbol>
+  <symbol id="ico-demarrer" viewBox="0 0 24 24"><path d="M7 4v16l13 -8l-13 -8" /></symbol>
+  <symbol id="ico-pause" viewBox="0 0 24 24"><path d="M6 6a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v12a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1l0 -12" /> <path d="M14 6a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v12a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1l0 -12" /></symbol>
+  <symbol id="ico-annuler" viewBox="0 0 24 24"><path d="M9 14l-4 -4l4 -4" /> <path d="M5 10h11a4 4 0 1 1 0 8h-1" /></symbol>
+  <symbol id="ico-telecharger" viewBox="0 0 24 24"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2" /> <path d="M7 11l5 5l5 -5" /> <path d="M12 4l0 12" /></symbol>
+  <symbol id="ico-restaurer" viewBox="0 0 24 24"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2" /> <path d="M7 9l5 -5l5 5" /> <path d="M12 4l0 12" /></symbol>
+  <symbol id="ico-installer" viewBox="0 0 24 24"><path d="M12.5 21h-4.5a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v7" /> <path d="M11 4h2" /> <path d="M12 17v.01" /> <path d="M19 16v6" /> <path d="M22 19l-3 3l-3 -3" /></symbol>
+  <symbol id="ico-fermer" viewBox="0 0 24 24"><path d="M18 6l-12 12" /> <path d="M6 6l12 12" /></symbol>
+  <symbol id="ico-fleche-gauche" viewBox="0 0 24 24"><path d="M15 6l-6 6l6 6" /></symbol>
+  <symbol id="ico-fleche-droite" viewBox="0 0 24 24"><path d="M9 6l6 6l-6 6" /></symbol>
+  <symbol id="ico-calendrier" viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12" /> <path d="M16 3v4" /> <path d="M8 3v4" /> <path d="M4 11h16" /> <path d="M11 15h1" /> <path d="M12 15v3" /></symbol>
+  <symbol id="ico-attente" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" /> <path d="M12 7v5l3 3" /></symbol>
+  <symbol id="ico-en-cours" viewBox="0 0 24 24"><path d="M6.5 7h11" /> <path d="M6.5 17h11" /> <path d="M6 20v-2a6 6 0 1 1 12 0v2a1 1 0 0 1 -1 1h-10a1 1 0 0 1 -1 -1" /> <path d="M6 4v2a6 6 0 1 0 12 0v-2a1 1 0 0 0 -1 -1h-10a1 1 0 0 0 -1 1" /></symbol>
+  <symbol id="ico-termine" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" /> <path d="M9 12l2 2l4 -4" /></symbol>
+  <symbol id="ico-succes" viewBox="0 0 24 24"><path d="M5 12l5 5l10 -10" /></symbol>
+  <symbol id="ico-alerte" viewBox="0 0 24 24"><path d="M12 9v4" /> <path d="M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0" /> <path d="M12 16h.01" /></symbol>
+  <symbol id="ico-info" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" /> <path d="M12 9h.01" /> <path d="M11 12h1v4h1" /></symbol>
+  <symbol id="ico-pilule" viewBox="0 0 24 24"><path d="M4.5 12.5l8 -8a4.94 4.94 0 0 1 7 7l-8 8a4.94 4.94 0 0 1 -7 -7" /> <path d="M8.5 8.5l7 7" /></symbol>
+  <symbol id="ico-ordonnance" viewBox="0 0 24 24"><path d="M9 5h-2a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-12a2 2 0 0 0 -2 -2h-2" /> <path d="M9 5a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2" /> <path d="M9 12l.01 0" /> <path d="M13 12l2 0" /> <path d="M9 16l.01 0" /> <path d="M13 16l2 0" /></symbol>
+  <symbol id="ico-cloche" viewBox="0 0 24 24"><path d="M10 5a2 2 0 1 1 4 0a7 7 0 0 1 4 6v3a4 4 0 0 0 2 3h-16a4 4 0 0 0 2 -3v-3a7 7 0 0 1 4 -6" /> <path d="M9 17v1a3 3 0 0 0 6 0v-1" /></symbol>
+  <symbol id="ico-vide" viewBox="0 0 24 24"><path d="M5.575 5.597a2 2 0 0 0 -.575 1.403v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2m0 -4v-8a2 2 0 0 0 -2 -2h-2" /> <path d="M9 5a2 2 0 0 1 2 -2h2a2 2 0 1 1 0 4h-2" /> <path d="M3 3l18 18" /></symbol>
+  <symbol id="ico-appareil-photo" viewBox="0 0 24 24"><path d="M5 7h1a2 2 0 0 0 2 -2a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1a2 2 0 0 0 2 2h1a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-9a2 2 0 0 1 2 -2" /> <path d="M9 13a3 3 0 1 0 6 0a3 3 0 0 0 -6 0" /></symbol>
+  <symbol id="ico-photo" viewBox="0 0 24 24"><path d="M15 8h.01" /> <path d="M3 6a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v12a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3v-12" /> <path d="M3 16l5 -5c.928 -.893 2.072 -.893 3 0l5 5" /> <path d="M14 14l1 -1c.928 -.893 2.072 -.893 3 0l3 3" /></symbol>
+  <symbol id="ico-photo-scan" viewBox="0 0 24 24"><path d="M15 8h.01" /> <path d="M6 13l2.644 -2.644a1.21 1.21 0 0 1 1.712 0l3.644 3.644" /> <path d="M13 13l1.644 -1.644a1.21 1.21 0 0 1 1.712 0l1.644 1.644" /> <path d="M3 7v-2a2 2 0 0 1 2 -2h2" /> <path d="M3 17v2a2 2 0 0 0 2 2h2" /> <path d="M17 3h2a2 2 0 0 1 2 2v2" /> <path d="M17 21h2a2 2 0 0 0 2 -2v-2" /></symbol>
+  <symbol id="ico-lampe" viewBox="0 0 24 24"><path d="M3 12h1m8 -9v1m8 8h1m-15.4 -6.4l.7 .7m12.1 -.7l-.7 .7" /> <path d="M9 16a5 5 0 1 1 6 0a3.5 3.5 0 0 0 -1 3a2 2 0 0 1 -4 0a3.5 3.5 0 0 0 -1 -3" /> <path d="M9.7 17l4.6 0" /></symbol>
+  <symbol id="ico-plein-ecran" viewBox="0 0 24 24"><path d="M4 8v-2a2 2 0 0 1 2 -2h2" /> <path d="M4 16v2a2 2 0 0 0 2 2h2" /> <path d="M16 4h2a2 2 0 0 1 2 2v2" /> <path d="M16 20h2a2 2 0 0 0 2 -2v-2" /></symbol>
+  <symbol id="ico-viseur" viewBox="0 0 24 24"><path d="M8 11a3 3 0 1 0 6 0a3 3 0 0 0 -6 0" /> <path d="M16 16l-2.5 -2.5" /> <path d="M3 7v-2a2 2 0 0 1 2 -2h2" /> <path d="M3 17v2a2 2 0 0 0 2 2h2" /> <path d="M17 3h2a2 2 0 0 1 2 2v2" /> <path d="M17 21h2a2 2 0 0 0 2 -2v-2" /></symbol>
+  <symbol id="ico-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6l6 -6" /></symbol>
+  <symbol id="ico-poignee" viewBox="0 0 24 24"><path d="M8 5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /> <path d="M8 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /> <path d="M8 19a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /> <path d="M14 5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /> <path d="M14 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /> <path d="M14 19a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /></symbol>
+  <symbol id="ico-soleil" viewBox="0 0 24 24"><path d="M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0" /> <path d="M3 12h1m8 -9v1m8 8h1m-9 8v1m-6.4 -15.4l.7 .7m12.1 -.7l-.7 .7m0 11.4l.7 .7m-12.1 -.7l-.7 .7" /></symbol>
+  <symbol id="ico-lune" viewBox="0 0 24 24"><path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454l0 .008" /></symbol>
+</svg>
+
+
+    <a class="lien-evitement" href="#contenu">Aller au contenu</a>
+
+    <header class="entete">
+      <div class="entete__marque">
+        <img class="entete__logo" src="./assets/icone-192.png" alt="" width="34" height="34">
+        <div>
+          <h1 class="entete__titre">MonSuiviSanté</h1>
+          <p class="entete__sous-titre">Vos traitements et rendez-vous sur cet appareil</p>
+        </div>
+      </div>
+
+      <div class="entete__actions">
+        <bouton-action id="bouton-nouvelle-maladie" icone="plus" variante="principal" libelle="Nouveau traitement"></bouton-action>
+        <bouton-action id="bouton-imprimer-tout" icone="imprimer" variante="discret" libelle="Imprimer tout"></bouton-action>
+        <bouton-action id="bouton-installer" icone="installer" variante="discret" libelle="Installer" hidden></bouton-action>
+      </div>
+
+      <div class="entete__bas">
+        <button type="button" id="bouton-rappels" class="bouton bouton--icone" aria-label="Rappels" title="Rappels">
+          <icone-tabler nom="cloche" taille="16"></icone-tabler>
+        </button>
+        <button type="button" id="bouton-apparence" class="bouton bouton--icone" aria-label="Apparence : système" title="Apparence : système">
+          <icone-tabler nom="soleil" taille="16"></icone-tabler>
+        </button>
+      </div>
+
+      <p class="impression-titre">Récapitulatif des traitements<span id="impression-date"></span></p>
+    </header>
+
+    <main id="contenu" class="contenu">
+      <div class="contenu__entete">
+        <div class="vues" role="tablist" aria-label="Vue">
+          <button type="button" class="vues__bouton" role="tab" data-action="vue" data-vue="jour" aria-selected="true">Jour</button>
+          <button type="button" class="vues__bouton" role="tab" data-action="vue" data-vue="suivi" aria-selected="false">Traitements</button>
+          <button type="button" class="vues__bouton" role="tab" data-action="vue" data-vue="rendez-vous" aria-selected="false" aria-controls="vue-rendez-vous" id="onglet-rendez-vous">Rendez-vous<span id="rdv-compteur" class="vues__compte" aria-hidden="true"></span></button>
+        </div>
+        <p id="resume" class="resume" aria-live="polite"></p>
+      </div>
+
+      <section id="liste" class="liste" aria-label="Traitements suivis" hidden></section>
+
+      <section id="termines" class="groupe" aria-label="Traitements terminés" hidden></section>
+
+      <section id="vue-jour" class="jour" aria-label="Prises du jour" hidden>
+        <div class="jour__barre">
+          <button type="button" id="jour-titre" class="jour__titre" data-action="calendrier" aria-haspopup="dialog" aria-expanded="false" aria-controls="calendrier">
+            <span class="jour__date">
+              <span id="jour-date" class="jour__date-complete"></span>
+              <span id="jour-date-abregee" class="jour__date-abregee"></span>
+              <icone-tabler nom="chevron" taille="14"></icone-tabler>
+            </span>
+            <span id="jour-compte" class="jour__compte"></span>
+          </button>
+          <div class="jour__groupe" role="group" aria-label="Changer de jour">
+            <button type="button" class="bouton bouton--discret jour__fleche" data-action="jour-precedent" aria-label="Jour précédent">
+              <icone-tabler nom="fleche-gauche" taille="18"></icone-tabler>
+            </button>
+            <button type="button" id="bouton-aujourdhui" class="bouton bouton--discret jour__retour" data-action="jour-aujourdhui">Aujourd'hui</button>
+            <button type="button" class="bouton bouton--discret jour__fleche" data-action="jour-suivant" aria-label="Jour suivant">
+              <icone-tabler nom="fleche-droite" taille="18"></icone-tabler>
+            </button>
+          </div>
+          <div id="calendrier" class="calendrier" role="dialog" aria-label="Calendrier" hidden></div>
+        </div>
+        <p id="jour-annonce" class="jour__annonce" aria-live="polite"></p>
+        <ol id="ruban-jours" class="ruban" aria-label="Jours"></ol>
+        <div id="jour-corps" class="jour__corps"></div>
+      </section>
+
+      <section id="vue-rendez-vous" class="rendez-vous ecran-seul" role="tabpanel" aria-labelledby="onglet-rendez-vous" hidden>
+        <div id="rdv-outils" class="rendez-vous__outils">
+          <button type="button" class="bouton bouton--principal" data-action-suivi="nouveau">
+            <icone-tabler nom="plus" taille="16"></icone-tabler>
+            <span class="bouton__libelle">Ajouter un suivi</span>
+          </button>
+          <button type="button" class="bouton bouton--discret" data-action-suivi="frequences">Fréquences</button>
+          <p id="rdv-rappels" class="rendez-vous__rappels" hidden>
+            <span>Pour être prévenu à temps :</span>
+            <button type="button" class="bouton bouton--lien" data-action="ouvrir-rappels">activer les rappels</button>
+          </p>
+        </div>
+        <div id="rdv-vide" class="vide">
+          <icone-tabler class="vide__icone" nom="calendrier" taille="40"></icone-tabler>
+          <p class="vide__titre">Aucun suivi de rendez-vous</p>
+          <p class="vide__texte">
+            Ajoutez une spécialité et la date de votre dernière visite : MonSuiviSanté indique
+            quand chercher le prochain rendez-vous, assez tôt pour les longs délais.
+          </p>
+          <button type="button" class="bouton bouton--principal" data-action-suivi="nouveau">
+            <icone-tabler nom="plus" taille="16"></icone-tabler>
+            <span class="bouton__libelle">Ajouter mon premier suivi</span>
+          </button>
+        </div>
+        <div id="rdv-liste" class="rendez-vous__liste"></div>
+      </section>
+
+      <div id="vide" class="vide" hidden>
+        <icone-tabler class="vide__icone" nom="vide" taille="40"></icone-tabler>
+        <p class="vide__titre">Aucun traitement suivi</p>
+        <p class="vide__texte">
+          Ajoutez un traitement (rhume, angine, gastro…), puis ses médicaments avec leur posologie
+          et leur durée. Appuyez ensuite sur « Début » : MonSuiviSanté calcule la date de fin de
+          chaque médicament.
+        </p>
+        <bouton-action action="nouvelle-maladie" icone="plus" variante="principal" libelle="Créer mon premier traitement"></bouton-action>
+      </div>
+    </main>
+
+    <footer class="pied">
+      <div class="pied__actions">
+        <bouton-action id="bouton-exporter" icone="telecharger" variante="discret" libelle="Sauvegarder mes données"></bouton-action>
+        <bouton-action id="bouton-importer" icone="restaurer" variante="discret" libelle="Restaurer une sauvegarde"></bouton-action>
+        <input id="champ-import" type="file" accept="application/json,.json" hidden>
+      </div>
+      <p class="pied__note">
+        Aucun compte, aucun serveur : tout reste sur cet appareil, sauf les rappels si
+        vous les activez, qui partent chiffrés. Pensez à sauvegarder régulièrement, un nettoyage
+        du navigateur efface le stockage local.
+      </p>
+      <p class="pied__version" id="version-pied">Version 1.26.0<span id="mention-preprod" hidden></span></p>
+    </footer>
+
+    <dialog id="dialogue-suivi" class="dialogue dialogue--large" aria-labelledby="titre-dialogue-suivi">
+      <form id="formulaire-suivi" class="formulaire" autocomplete="off">
+        <h2 id="titre-dialogue-suivi" class="dialogue__titre" tabindex="-1" autofocus>Ajouter un suivi</h2>
+        <label class="champ">
+          <span class="champ__libelle">Lien Doctolib ou de réservation (facultatif)</span>
+          <input class="champ__saisie" name="lien" type="text" inputmode="url" maxlength="4000" placeholder="Collez le lien ou le texte partagé">
+          <span id="suivi-message" class="champ__aide" role="status"></span>
+        </label>
+        <div class="champ-duo">
+          <label class="champ">
+            <span class="champ__libelle">Spécialité</span>
+            <input class="champ__saisie" name="specialite" type="text" maxlength="60" list="suivi-specialites" placeholder="Dermatologue" required>
+          </label>
+          <label class="champ">
+            <span class="champ__libelle">Praticien ou centre (facultatif)</span>
+            <input class="champ__saisie" name="nom" type="text" maxlength="100">
+          </label>
+        </div>
+        <datalist id="suivi-specialites"></datalist>
+        <label class="champ">
+          <span class="champ__libelle">Ville (facultatif)</span>
+          <input class="champ__saisie" name="ville" type="text" maxlength="80">
+        </label>
+        <div class="champ-duo">
+          <label class="champ">
+            <span id="suivi-visite-libelle" class="champ__libelle">Dernière visite (facultatif)</span>
+            <input class="champ__saisie" name="visite" type="date">
+          </label>
+          <label class="champ">
+            <span class="champ__libelle">Note de cette visite (facultatif)</span>
+            <input class="champ__saisie" name="note" type="text" maxlength="200">
+          </label>
+        </div>
+        <div class="champ">
+          <label class="case">
+            <input type="checkbox" name="commune" checked>
+            <span>Suivre la fréquence de la spécialité</span>
+          </label>
+          <span id="suivi-frequence-aide" class="champ__aide"></span>
+          <div id="suivi-reglage" hidden></div>
+        </div>
+        <div id="suivi-visites-titre" class="champ" hidden>
+          <span class="champ__libelle">Visites passées</span>
+          <ul id="suivi-visites" class="visites"></ul>
+        </div>
+        <div class="dialogue__actions dialogue__actions--multi">
+          <button id="suivi-supprimer" type="button" class="bouton bouton--danger dialogue__retrait" hidden>Supprimer le suivi</button>
+          <button type="button" class="bouton bouton--discret" data-fermer>Annuler</button>
+          <button type="submit" class="bouton bouton--principal">Enregistrer</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="dialogue-prise-rdv" class="dialogue" aria-labelledby="titre-dialogue-prise-rdv">
+      <form id="formulaire-prise-rdv" class="formulaire" autocomplete="off">
+        <div>
+          <h2 id="titre-dialogue-prise-rdv" class="dialogue__titre" tabindex="-1" autofocus>Prendre rendez-vous</h2>
+          <p id="prise-rdv-suivi" class="dialogue__message"></p>
+        </div>
+        <ol class="etapes">
+          <li>
+            <strong>Réservez le premier créneau, même lointain</strong>
+            <p>Il vous garantit une date, vous pourrez l'avancer ensuite.</p>
+            <a id="prise-rdv-lien" class="bouton bouton--actif" target="_blank" rel="noopener noreferrer"><span class="bouton__libelle">Ouvrir Doctolib</span></a>
+            <p id="prise-rdv-aide" class="champ__aide">Ajoutez le lien du praticien avec « Modifier » pour ouvrir directement sa fiche.</p>
+          </li>
+          <li>
+            <strong>Notez la date obtenue</strong>
+            <div class="champ-duo etapes__date">
+              <label class="champ">
+                <span class="champ__libelle">Date</span>
+                <input class="champ__saisie" name="date" type="date" required>
+              </label>
+              <label class="champ">
+                <span class="champ__libelle">Heure (facultatif)</span>
+                <input class="champ__saisie" name="heure" type="time">
+              </label>
+            </div>
+          </li>
+          <li id="prise-rdv-attente">
+            <strong>Demandez un créneau plus tôt</strong>
+            <p>
+              Sur Doctolib, ouvrez votre rendez-vous et activez « Prendre rendez-vous plus tôt ? » si
+              le praticien le propose : Doctolib vous prévient dès qu'une place se libère.
+            </p>
+            <label class="case">
+              <input type="checkbox" name="listeAttente">
+              <span>C'est activé</span>
+            </label>
+          </li>
+        </ol>
+        <div class="dialogue__actions dialogue__actions--multi">
+          <button id="prise-rdv-annuler" type="button" class="bouton bouton--danger dialogue__retrait" hidden>Retirer ce rendez-vous</button>
+          <button type="button" class="bouton bouton--discret" data-fermer>Annuler</button>
+          <button type="submit" class="bouton bouton--principal">Enregistrer</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="dialogue-frequences" class="dialogue" aria-labelledby="titre-dialogue-frequences">
+      <div class="formulaire">
+        <h2 id="titre-dialogue-frequences" class="dialogue__titre" tabindex="-1" autofocus>Fréquences par spécialité</h2>
+        <p class="dialogue__message">
+          Des repères à ajuster avec votre praticien. Chaque changement s'applique aux suivis de la
+          spécialité, sauf à ceux qui ont leur propre réglage.
+        </p>
+        <ul id="frequences-liste" class="frequences"></ul>
+        <div class="dialogue__actions">
+          <button type="button" class="bouton bouton--principal" data-fermer>Terminé</button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="dialogue-maladie" class="dialogue" aria-labelledby="titre-dialogue-maladie">
+      <form id="formulaire-maladie" class="formulaire">
+        <h2 id="titre-dialogue-maladie" class="dialogue__titre">
+          <icone-tabler nom="ordonnance" taille="18"></icone-tabler>
+          <span class="dialogue__titre-texte">Nouveau traitement</span>
+        </h2>
+        <champ-formulaire libelle="Nom du traitement" nom="nom" type="text" requis maxlength="80"
+                          placeholder="Rhume, angine, gastro…" autocomplete="off"></champ-formulaire>
+        <div class="dialogue__actions">
+          <bouton-action icone="fermer" variante="discret" libelle="Annuler" data-fermer></bouton-action>
+          <bouton-action type="submit" icone="plus" variante="principal" libelle="Créer"></bouton-action>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="dialogue-medicament" class="dialogue" aria-labelledby="titre-dialogue-medicament">
+      <form id="formulaire-medicament" class="formulaire">
+        <h2 id="titre-dialogue-medicament" class="dialogue__titre">
+          <icone-tabler nom="pilule" taille="18"></icone-tabler>
+          <span class="dialogue__titre-texte">Nouveau médicament</span>
+        </h2>
+
+        <champ-formulaire libelle="Médicament" nom="nom" type="text" requis maxlength="80"
+                          placeholder="Paracétamol 1000 mg" autocomplete="off"></champ-formulaire>
+        <champ-formulaire libelle="Posologie" nom="posologie" type="text" maxlength="120"
+                          placeholder="2 comprimés matin et soir" autocomplete="off"></champ-formulaire>
+        <div class="moments" role="group" aria-labelledby="titre-moments">
+          <span class="champ__libelle" id="titre-moments">Moments de prise</span>
+          <div class="moments__choix">
+            <label class="moment"><input type="checkbox" name="moment" value="matin"><span class="moment__libelle">Matin</span></label>
+            <label class="moment"><input type="checkbox" name="moment" value="midi"><span class="moment__libelle">Midi</span></label>
+            <label class="moment"><input type="checkbox" name="moment" value="soir"><span class="moment__libelle">Soir</span></label>
+            <label class="moment"><input type="checkbox" name="moment" value="nuit"><span class="moment__libelle">Nuit</span></label>
+          </div>
+          <span class="champ__aide" id="aide-moments" aria-live="polite"></span>
+        </div>
+        <label class="moment moment--bloc">
+          <input type="checkbox" name="sansFin">
+          <span class="moment__libelle">Traitement à vie</span>
+        </label>
+        <span class="champ__aide" id="aide-sans-fin" aria-live="polite"></span>
+        <div class="champ-duo">
+          <champ-formulaire libelle="Durée (jours)" nom="dureeJours" type="number" min="1" max="365"
+                            step="1" value="7" requis inputmode="numeric"></champ-formulaire>
+          <champ-formulaire libelle="Début (facultatif)" nom="debut" type="date"></champ-formulaire>
+        </div>
+        <div class="dialogue__actions">
+          <bouton-action icone="fermer" variante="discret" libelle="Annuler" data-fermer></bouton-action>
+          <bouton-action type="submit" icone="succes" variante="principal" libelle="Enregistrer"></bouton-action>
+        </div>
+      </form>
+    </dialog>
+
+    <p class="impression-pied">Données saisies et conservées sur l'appareil de l'utilisateur — MonSuiviSanté</p>
+
+    <!-- capture="environment" : appareil photo direct. Son absence : galerie / fichiers. -->
+    <input id="champ-photo-maladie" type="file" accept="image/*" capture="environment" hidden>
+    <input id="champ-photo-galerie" type="file" accept="image/*" hidden>
+
+    <dialog id="dialogue-scan" class="dialogue dialogue--scan" aria-labelledby="titre-scan">
+      <div class="formulaire">
+        <button type="button" class="dialogue__fermer" data-fermer aria-label="Fermer">
+          <icone-tabler nom="fermer" taille="18"></icone-tabler>
+        </button>
+        <h2 id="titre-scan" class="dialogue__titre">
+          <icone-tabler nom="appareil-photo" taille="18"></icone-tabler>
+          <span class="dialogue__titre-texte">Scanner l'ordonnance</span>
+        </h2>
+        <p class="dialogue__message">
+          Cadrez la feuille entière dans le repère, bien à plat, sans ombre sur le papier : vous
+          choisirez juste après la zone à lire, en l'agrandissant.
+        </p>
+        <div class="scan-capture">
+          <video id="flux-scan" class="scan-capture__video" autoplay playsinline muted></video>
+          <div id="cadre-scan" class="scan-capture__cadre" aria-hidden="true"></div>
+        </div>
+        <p id="etat-scan" class="scan__etat scan__etat--fixe" aria-live="polite"></p>
+        <button type="button" id="bouton-fichier-scan" class="bouton bouton--lien">
+          <icone-tabler nom="photo" taille="16"></icone-tabler>
+          <span class="bouton__libelle">Utiliser une photo déjà prise</span>
+        </button>
+        <div class="dialogue__actions dialogue__actions--multi">
+          <button type="button" id="bouton-torche" class="bouton bouton--discret" aria-pressed="false" hidden>
+            <icone-tabler nom="lampe" taille="16"></icone-tabler>
+            <span class="bouton__libelle">Torche</span>
+          </button>
+          <bouton-action id="bouton-prendre" icone="appareil-photo" variante="principal"
+                         libelle="Prendre la photo"></bouton-action>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="dialogue-cadrage" class="dialogue dialogue--large" aria-labelledby="titre-cadrage">
+      <div class="formulaire">
+        <button type="button" class="dialogue__fermer" data-fermer aria-label="Fermer">
+          <icone-tabler nom="fermer" taille="18"></icone-tabler>
+        </button>
+        <h2 id="titre-cadrage" class="dialogue__titre">
+          <icone-tabler nom="viseur" taille="18"></icone-tabler>
+          <span class="dialogue__titre-texte">Cadrer la zone à lire</span>
+        </h2>
+        <p class="dialogue__message">
+          Déplacez la zone (au doigt) ou ses coins pour ne garder que les lignes utiles : moins de
+          décor autour, plus de pixels par lettre, et une lecture plus fiable.
+        </p>
+        <div id="vue-cadrage" class="cadrage">
+          <canvas id="canevas-cadrage" class="cadrage__image"></canvas>
+          <span id="mesure-cadrage" class="cadrage__mesure" aria-hidden="true"></span>
+          <div id="zone-cadrage" class="cadrage__zone">
+            <span class="cadrage__coin" data-coin="no" aria-hidden="true"></span>
+            <span class="cadrage__coin" data-coin="ne" aria-hidden="true"></span>
+            <span class="cadrage__coin" data-coin="so" aria-hidden="true"></span>
+            <span class="cadrage__coin" data-coin="se" aria-hidden="true"></span>
+          </div>
+        </div>
+        <p id="etat-cadrage" class="scan__etat scan__etat--fixe" aria-live="polite"></p>
+        <div class="dialogue__actions dialogue__actions--multi">
+          <bouton-action id="bouton-reprendre" icone="appareil-photo" variante="discret" libelle="Reprendre"></bouton-action>
+          <bouton-action id="bouton-analyser" icone="scanner" variante="principal" libelle="Lire cette zone"></bouton-action>
+          <bouton-action id="bouton-cadrage-entier" icone="plein-ecran" variante="lien" libelle="Toute l'image"></bouton-action>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="dialogue-analyse" class="dialogue dialogue--large" aria-labelledby="titre-analyse">
+      <form id="formulaire-analyse" class="formulaire">
+        <h2 id="titre-analyse" class="dialogue__titre">
+          <icone-tabler nom="ordonnance" taille="18"></icone-tabler>
+          <span class="dialogue__titre-texte">Médicaments détectés</span>
+        </h2>
+        <p class="dialogue__message">
+          Relisez et corrigez chaque médicament, décochez ce qui ne doit pas être ajouté.
+        </p>
+        <p id="etat-analyse" class="scan__etat" aria-live="polite"></p>
+        <div id="liste-analyse" class="analyse"></div>
+        <details id="details-analyse" class="scan__details" hidden>
+          <summary>Texte reconnu</summary>
+          <pre id="texte-analyse" class="scan__texte"></pre>
+        </details>
+        <div class="dialogue__actions">
+          <bouton-action icone="fermer" variante="discret" libelle="Annuler" data-fermer></bouton-action>
+          <button type="submit" class="bouton bouton--principal" id="bouton-ajouter-analyse">
+            <icone-tabler nom="plus" taille="16"></icone-tabler>
+            <span class="bouton__libelle">Ajouter</span>
+          </button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="dialogue-rappels" class="dialogue" aria-labelledby="titre-dialogue-rappels">
+      <form id="formulaire-rappels" class="formulaire" novalidate>
+        <h2 id="titre-dialogue-rappels" class="dialogue__titre">
+          <icone-tabler nom="cloche" taille="18"></icone-tabler>
+          <span class="dialogue__titre-texte">Rappels</span>
+        </h2>
+        <p class="dialogue__message">
+          Une notification à chaque moment de prise, et quand il faut chercher un rendez-vous, même
+          application fermée. Le texte est chiffré sur cet appareil : le serveur ne connaît que
+          l'heure d'envoi, jamais les médicaments ni les praticiens.
+        </p>
+        <label class="moment moment--bloc">
+          <input type="checkbox" name="actifs">
+          <span class="moment__libelle">Recevoir les rappels sur cet appareil</span>
+        </label>
+        <span class="champ__aide" id="aide-rappels" aria-live="polite"></span>
+        <div class="dialogue__actions">
+          <bouton-action icone="fermer" variante="discret" libelle="Annuler" data-fermer></bouton-action>
+          <bouton-action type="submit" icone="succes" variante="principal" libelle="Enregistrer"></bouton-action>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="dialogue-confirmation" class="dialogue" aria-labelledby="titre-confirmation">
+      <form method="dialog" class="formulaire">
+        <h2 id="titre-confirmation" class="dialogue__titre">
+          <icone-tabler nom="alerte" taille="18"></icone-tabler>
+          <span class="dialogue__titre-texte">Confirmer</span>
+        </h2>
+        <p id="message-confirmation" class="dialogue__message"></p>
+        <div class="dialogue__actions">
+          <button type="submit" value="annuler" class="bouton bouton--discret">Annuler</button>
+          <button type="submit" value="confirmer" id="bouton-confirmer" class="bouton bouton--danger-plein">Remplacer</button>
+        </div>
+      </form>
+    </dialog>
+
+    <div id="notifications" class="notifications" role="status" aria-live="polite"></div>
+
+    <script type="module" src="./assets/app.js?v=1.26.0"></script>
+  </body>
+</html>
