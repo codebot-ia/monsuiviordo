@@ -1,7 +1,7 @@
 /**
- * app.js — MonSuiviOrdo
+ * app.js — MonSuiviSanté
  * Interface, stockage local (localStorage) et reconnaissance de texte locale (Tesseract.js).
- * Tout reste dans le navigateur ; seuls les rappels de prise, si l'utilisateur les
+ * Tout reste dans le navigateur ; seuls les rappels, si l'utilisateur les
  * active, partent chiffrés vers le relais.
  */
 import {
@@ -45,6 +45,8 @@ import { creerCalendrier, creerRuban, libelleJourAbrege, libelleJourComplet } fr
 import { SERVEUR_RAPPELS, abonner, chiffrer, cleChiffrement, envoyerProgramme, retirerAppareil } from "./rappels.js";
 import { demarrerScan } from "./scan.js";
 import { demanderCadrage } from "./cadrage.js";
+import { prochainesRecherches, texteRecherche } from "./rendez-vous.js";
+import { initialiserRendezVous } from "./vue-rendez-vous.js";
 // Composants d'interface (icônes, boutons, pastilles, champs) : enregistre les
 // éléments personnalisés utilisés dans le HTML et dans les rendus ci-dessous.
 import "./composants.js";
@@ -67,6 +69,7 @@ const elements = {
   vide: document.getElementById("vide"),
   resume: document.getElementById("resume"),
   vueJour: document.getElementById("vue-jour"),
+  vueRendezVous: document.getElementById("vue-rendez-vous"),
   jourTitre: document.getElementById("jour-titre"),
   jourDate: document.getElementById("jour-date"),
   jourDateAbregee: document.getElementById("jour-date-abregee"),
@@ -88,6 +91,7 @@ const elements = {
   dialogueRappels: document.getElementById("dialogue-rappels"),
   formulaireRappels: document.getElementById("formulaire-rappels"),
   aideRappels: document.getElementById("aide-rappels"),
+  invitationRappels: document.getElementById("rdv-rappels"),
   dialogueMaladie: document.getElementById("dialogue-maladie"),
   formulaireMaladie: document.getElementById("formulaire-maladie"),
   dialogueMedicament: document.getElementById("dialogue-medicament"),
@@ -97,6 +101,7 @@ const elements = {
   impressionDate: document.getElementById("impression-date"),
   dialogueConfirmation: document.getElementById("dialogue-confirmation"),
   messageConfirmation: document.getElementById("message-confirmation"),
+  boutonConfirmer: document.getElementById("bouton-confirmer"),
   champPhotoMaladie: document.getElementById("champ-photo-maladie"),
   champPhotoGalerie: document.getElementById("champ-photo-galerie"),
   dialogueAnalyse: document.getElementById("dialogue-analyse"),
@@ -199,8 +204,9 @@ function desarmerSuppression() {
 }
 
 /** Boîte de confirmation intégrée à l'application (remplace window.confirm). */
-function demanderConfirmation(message) {
+function demanderConfirmation(message, libelle = "Remplacer") {
   return new Promise((resoudre) => {
+    elements.boutonConfirmer.textContent = libelle;
     elements.messageConfirmation.textContent = message;
     const surFermeture = () => {
       elements.dialogueConfirmation.removeEventListener("close", surFermeture);
@@ -287,20 +293,23 @@ function rendre() {
   appliquerVue();
 }
 
-/** Bascule entre la vue du jour et la liste des traitements. */
 function appliquerVue() {
   const surJour = vue === "jour";
+  const surRendezVous = vue === "rendez-vous";
   const aucunTraitement = etat.maladies.length === 0;
-  elements.liste.hidden = surJour || aucunTraitement;
+  elements.liste.hidden = vue !== "suivi" || aucunTraitement;
   elements.vueJour.hidden = !surJour || aucunTraitement;
-  elements.termines.hidden = surJour || !elements.termines.childElementCount;
-  elements.vide.hidden = !aucunTraitement;
+  elements.vueRendezVous.hidden = !surRendezVous;
+  elements.termines.hidden = vue !== "suivi" || !elements.termines.childElementCount;
+  elements.vide.hidden = surRendezVous || !aucunTraitement;
+  elements.resume.hidden = surRendezVous;
   document.querySelectorAll(".vues__bouton").forEach((bouton) => {
     bouton.setAttribute("aria-selected", String(bouton.dataset.vue === vue));
   });
   oublierBilans();
   if (surJour) rendreJour();
   else calendrier.fermer();
+  if (surRendezVous) rendezVous.afficher();
 }
 
 function texteSousTitre(maladie, aujourdHui) {
@@ -678,7 +687,7 @@ function construirePrise(prise) {
 }
 
 function changerVue(nouvelle) {
-  if (nouvelle !== "suivi" && nouvelle !== "jour") return;
+  if (!["suivi", "jour", "rendez-vous"].includes(nouvelle)) return;
   vue = nouvelle;
   appliquerVue();
 }
@@ -890,16 +899,16 @@ function imprimer(idMaladie) {
 
 function exporter() {
   const charge = {
-    application: "MonSuiviOrdo",
+    application: "MonSuiviSanté",
     version: 1,
     exporteLe: new Date().toISOString(),
-    donnees: etat
+    donnees: { ...etat, rendezVous: rendezVous.lire() }
   };
   const blob = new Blob([JSON.stringify(charge, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const lien = document.createElement("a");
   lien.href = url;
-  lien.download = `monsuiviordo-${aujourdHuiISO()}.json`;
+  lien.download = `monsuivisante-${aujourdHuiISO()}.json`;
   document.body.appendChild(lien);
   lien.click();
   lien.remove();
@@ -910,15 +919,19 @@ function exporter() {
 async function importer(fichier) {
   try {
     const charge = JSON.parse(await fichier.text());
-    const donnees = normaliserDonnees(charge && charge.donnees ? charge.donnees : charge);
-    if (!donnees.maladies.length) {
-      notifier("Cette sauvegarde ne contient aucun traitement.");
+    const brut = charge?.donnees ?? charge;
+    const donnees = normaliserDonnees(brut);
+    const aDesRendezVous = Boolean(brut?.rendezVous) && typeof brut.rendezVous === "object";
+    if (!donnees.maladies.length && !aDesRendezVous) {
+      notifier("Cette sauvegarde ne contient aucun traitement ni suivi de rendez-vous.");
       return;
     }
-    const accord = await demanderConfirmation(
-      `Remplacer les ${etat.maladies.length} traitement${etat.maladies.length > 1 ? "s" : ""} actuels par les ${donnees.maladies.length} de la sauvegarde ?`
-    );
+    const message = aDesRendezVous
+      ? "Remplacer vos traitements et suivis de rendez-vous par ceux de la sauvegarde ?"
+      : "Remplacer vos traitements par ceux de la sauvegarde ? Vos suivis de rendez-vous seront conservés.";
+    const accord = await demanderConfirmation(message);
     if (!accord) return;
+    if (aDesRendezVous && !rendezVous.restaurer(brut.rendezVous)) return;
     etat = donnees;
     sauvegarder();
     rendre();
@@ -1275,6 +1288,7 @@ if (elements.boutonApparence) {
 document.addEventListener("click", (evenement) => {
   const action = evenement.target.closest("[data-action]");
   if (action && action.dataset.action === "nouvelle-maladie") ouvrirDialogueMaladie();
+  if (action && action.dataset.action === "ouvrir-rappels") ouvrirDialogueRappels();
   const fermeture = evenement.target.closest("[data-fermer]");
   if (fermeture) {
     const dialogue = fermeture.closest("dialog");
@@ -1792,7 +1806,7 @@ document.addEventListener("focusin", (evenement) => {
   }
 }
 
-/* ------------------------------------------------------- rappels de prise */
+/* ---------------------------------------------------------------- rappels */
 /* Le programme est recalculé ici, chiffré avec la clé de l'appareil puis envoyé
    en entier au serveur : lui ne voit que des heures et des blocs opaques. */
 
@@ -1822,10 +1836,11 @@ function peindreBoutonRappels() {
   const bouton = elements.boutonRappels;
   if (!bouton) return;
   const actif = Boolean(chargerRappels());
-  const libelle = actif ? "Rappels de prise : activés" : "Rappels de prise : désactivés";
+  const libelle = actif ? "Rappels : activés" : "Rappels : désactivés";
   bouton.setAttribute("aria-label", libelle);
   bouton.title = libelle;
   bouton.toggleAttribute("data-actif", actif);
+  elements.invitationRappels.hidden = actif;
 }
 
 async function synchroniserRappels() {
@@ -1837,6 +1852,12 @@ async function synchroniserRappels() {
     liste.push({
       quand: rappel.instant,
       charge: await chiffrer(cle, JSON.stringify(texteRappel(rappel.moment, rappel.prises)))
+    });
+  }
+  for (const recherche of prochainesRecherches(rendezVous.lire())) {
+    liste.push({
+      quand: recherche.instant,
+      charge: await chiffrer(cle, JSON.stringify({ ...texteRecherche(recherche), vue: "rendez-vous" }))
     });
   }
   try {
@@ -1907,5 +1928,23 @@ if (elements.boutonRappels && elements.formulaireRappels) {
     if (document.visibilityState === "visible") programmerSynchronisation();
   });
 }
+
+const rendezVous = initialiserRendezVous({
+  vue: elements.vueRendezVous,
+  onglet: document.getElementById("onglet-rendez-vous"),
+  notifier,
+  confirmer: demanderConfirmation,
+  surChangement: programmerSynchronisation
+});
+
+/* Un rappel de rendez-vous ouvre son onglet : par l'adresse si l'application
+   était fermée, par un message du service worker si elle l'était déjà. */
+if (window.location.hash === "#rendez-vous") {
+  vue = "rendez-vous";
+  window.history.replaceState(null, "", window.location.pathname + window.location.search);
+}
+navigator.serviceWorker?.addEventListener("message", (evenement) => {
+  if (evenement.data?.vue) changerVue(evenement.data.vue);
+});
 
 rendre();

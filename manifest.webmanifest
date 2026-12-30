@@ -1,7 +1,7 @@
 {
-  "name": "MonSuiviOrdo",
-  "short_name": "MonSuiviOrdo",
-  "description": "Suivez vos ordonnances et la fin de vos traitements. Les données restent sur votre appareil.",
+  "name": "MonSuiviSanté",
+  "short_name": "MonSuiviSanté",
+  "description": "Suivez vos traitements et vos rendez-vous. Vos fiches restent sur votre appareil.",
   "lang": "fr",
   "dir": "ltr",
   "start_url": "./",

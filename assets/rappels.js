@@ -116,13 +116,34 @@ export async function abonner(serveur) {
   return corps.jeton;
 }
 
-/** Remplace le programme de rappels de l'appareil. */
+/**
+ * Horizon des premières versions du relais : une seule date plus lointaine y fait
+ * refuser tout le programme, prises comprises.
+ */
+const HORIZON_COURT = 89 * 86400;
+
+/**
+ * Remplace le programme de rappels de l'appareil. Si le relais refuse les dates
+ * lointaines, on renvoie les seules proches : les autres partiront à une
+ * prochaine ouverture, une fois rapprochées.
+ */
 export async function envoyerProgramme(actif, liste) {
-  const reponse = await demander(`${normaliser(actif.url)}/appareil/${actif.jeton}/rappels`, {
+  const reponse = await deposerProgramme(actif, liste);
+  if (reponse.status !== 400) return lireReponse(reponse);
+  const limite = Math.floor(Date.now() / 1000) + HORIZON_COURT;
+  const proches = liste.filter((rappel) => rappel.quand <= limite);
+  return lireReponse(proches.length < liste.length ? await deposerProgramme(actif, proches) : reponse);
+}
+
+function deposerProgramme(actif, liste) {
+  return demander(`${normaliser(actif.url)}/appareil/${actif.jeton}/rappels`, {
     method: "PUT",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ liste })
   });
+}
+
+async function lireReponse(reponse) {
   const corps = await reponse.json().catch(() => ({}));
   if (reponse.status === 401 || reponse.status === 404 || reponse.status === 409) {
     const erreur = new Error(corps.erreur || "Appareil inconnu du serveur.");

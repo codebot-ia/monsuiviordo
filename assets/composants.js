@@ -1,5 +1,5 @@
 /**
- * MonSuiviOrdo — composants d'interface (web components).
+ * MonSuiviSanté — composants d'interface (web components).
  *
  * Ces éléments normalisent le balisage répété de l'application : une icône, un
  * bouton d'action, une pastille d'état et un champ de formulaire s'écrivent

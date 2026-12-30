@@ -1,5 +1,5 @@
 /**
- * logique.js — fonctions pures de MonSuiviOrdo (aucun accès au DOM ni au stockage).
+ * logique.js — fonctions pures de MonSuiviSanté (aucun accès au DOM ni au stockage).
  * Toutes les dates « métier » sont des chaînes ISO locales : "AAAA-MM-JJ".
  */
 

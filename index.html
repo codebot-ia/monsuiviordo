@@ -3,14 +3,14 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <title>MonSuiviOrdo — suivi de traitements</title>
-    <meta name="description" content="Suivez vos ordonnances : maladies, médicaments, date de début et fin de traitement calculée automatiquement. Données stockées uniquement sur votre appareil.">
+    <title>MonSuiviSanté — traitements et rendez-vous</title>
+    <meta name="description" content="Suivez vos traitements et vos rendez-vous. Vos fiches restent sur votre appareil.">
     <meta name="theme-color" content="#0f766e">
     <link rel="manifest" href="./manifest.webmanifest">
     <link rel="icon" href="./assets/icone-192.png" type="image/png">
     <link rel="apple-touch-icon" href="./assets/icone-192.png">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-title" content="MonSuiviOrdo">
+    <meta name="apple-mobile-web-app-title" content="MonSuiviSanté">
     <!-- Apparence appliquée avant le premier rendu : pas de flash de thème. -->
     <script>
       (function () {
@@ -30,7 +30,7 @@
     </script>
     <link rel="preload" href="./assets/polices/plex-sans-400.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="./assets/polices/plex-sans-500.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="./assets/style.css?v=1.24.0">
+    <link rel="stylesheet" href="./assets/style.css?v=1.25.0">
   </head>
   <body>
     <svg xmlns="http://www.w3.org/2000/svg" class="sprite-icones" aria-hidden="true" focusable="false">
@@ -79,8 +79,8 @@
       <div class="entete__marque">
         <img class="entete__logo" src="./assets/icone-192.png" alt="" width="34" height="34">
         <div>
-          <h1 class="entete__titre">MonSuiviOrdo</h1>
-          <p class="entete__sous-titre">Vos traitements, rien que sur cet appareil</p>
+          <h1 class="entete__titre">MonSuiviSanté</h1>
+          <p class="entete__sous-titre">Vos traitements et rendez-vous sur cet appareil</p>
         </div>
       </div>
 
@@ -91,7 +91,7 @@
       </div>
 
       <div class="entete__bas">
-        <button type="button" id="bouton-rappels" class="bouton bouton--icone" aria-label="Rappels de prise" title="Rappels de prise">
+        <button type="button" id="bouton-rappels" class="bouton bouton--icone" aria-label="Rappels" title="Rappels">
           <icone-tabler nom="cloche" taille="16"></icone-tabler>
         </button>
         <button type="button" id="bouton-apparence" class="bouton bouton--icone" aria-label="Apparence : système" title="Apparence : système">
@@ -107,6 +107,7 @@
         <div class="vues" role="tablist" aria-label="Vue">
           <button type="button" class="vues__bouton" role="tab" data-action="vue" data-vue="jour" aria-selected="true">Jour</button>
           <button type="button" class="vues__bouton" role="tab" data-action="vue" data-vue="suivi" aria-selected="false">Traitements</button>
+          <button type="button" class="vues__bouton" role="tab" data-action="vue" data-vue="rendez-vous" aria-selected="false" aria-controls="vue-rendez-vous" id="onglet-rendez-vous">Rendez-vous<span id="rdv-compteur" class="vues__compte" aria-hidden="true"></span></button>
         </div>
         <p id="resume" class="resume" aria-live="polite"></p>
       </div>
@@ -141,12 +142,39 @@
         <div id="jour-corps" class="jour__corps"></div>
       </section>
 
+      <section id="vue-rendez-vous" class="rendez-vous ecran-seul" role="tabpanel" aria-labelledby="onglet-rendez-vous" hidden>
+        <div id="rdv-outils" class="rendez-vous__outils">
+          <button type="button" class="bouton bouton--principal" data-action-suivi="nouveau">
+            <icone-tabler nom="plus" taille="16"></icone-tabler>
+            <span class="bouton__libelle">Ajouter un suivi</span>
+          </button>
+          <button type="button" class="bouton bouton--discret" data-action-suivi="frequences">Fréquences</button>
+          <p id="rdv-rappels" class="rendez-vous__rappels" hidden>
+            <span>Pour être prévenu à temps :</span>
+            <button type="button" class="bouton bouton--lien" data-action="ouvrir-rappels">activer les rappels</button>
+          </p>
+        </div>
+        <div id="rdv-vide" class="vide">
+          <icone-tabler class="vide__icone" nom="calendrier" taille="40"></icone-tabler>
+          <p class="vide__titre">Aucun suivi de rendez-vous</p>
+          <p class="vide__texte">
+            Ajoutez une spécialité et la date de votre dernière visite : MonSuiviSanté indique
+            quand chercher le prochain rendez-vous, assez tôt pour les longs délais.
+          </p>
+          <button type="button" class="bouton bouton--principal" data-action-suivi="nouveau">
+            <icone-tabler nom="plus" taille="16"></icone-tabler>
+            <span class="bouton__libelle">Ajouter mon premier suivi</span>
+          </button>
+        </div>
+        <div id="rdv-liste" class="rendez-vous__liste"></div>
+      </section>
+
       <div id="vide" class="vide" hidden>
         <icone-tabler class="vide__icone" nom="vide" taille="40"></icone-tabler>
         <p class="vide__titre">Aucun traitement suivi</p>
         <p class="vide__texte">
           Ajoutez un traitement (rhume, angine, gastro…), puis ses médicaments avec leur posologie
-          et leur durée. Appuyez ensuite sur « Début » : MonSuiviOrdo calcule la date de fin de
+          et leur durée. Appuyez ensuite sur « Début » : MonSuiviSanté calcule la date de fin de
           chaque médicament.
         </p>
         <bouton-action action="nouvelle-maladie" icone="plus" variante="principal" libelle="Créer mon premier traitement"></bouton-action>
@@ -160,12 +188,125 @@
         <input id="champ-import" type="file" accept="application/json,.json" hidden>
       </div>
       <p class="pied__note">
-        Aucun compte, aucun serveur : tout reste sur cet appareil, sauf les rappels de prise si
+        Aucun compte, aucun serveur : tout reste sur cet appareil, sauf les rappels si
         vous les activez, qui partent chiffrés. Pensez à sauvegarder régulièrement, un nettoyage
         du navigateur efface le stockage local.
       </p>
-      <p class="pied__version" id="version-pied">Version 1.24.0<span id="mention-preprod" hidden></span></p>
+      <p class="pied__version" id="version-pied">Version 1.25.0<span id="mention-preprod" hidden></span></p>
     </footer>
+
+    <dialog id="dialogue-suivi" class="dialogue dialogue--large" aria-labelledby="titre-dialogue-suivi">
+      <form id="formulaire-suivi" class="formulaire" autocomplete="off">
+        <h2 id="titre-dialogue-suivi" class="dialogue__titre" tabindex="-1" autofocus>Ajouter un suivi</h2>
+        <label class="champ">
+          <span class="champ__libelle">Lien Doctolib ou de réservation (facultatif)</span>
+          <input class="champ__saisie" name="lien" type="text" inputmode="url" maxlength="4000" placeholder="Collez le lien ou le texte partagé">
+          <span id="suivi-message" class="champ__aide" role="status"></span>
+        </label>
+        <div class="champ-duo">
+          <label class="champ">
+            <span class="champ__libelle">Spécialité</span>
+            <input class="champ__saisie" name="specialite" type="text" maxlength="60" list="suivi-specialites" placeholder="Dermatologue" required>
+          </label>
+          <label class="champ">
+            <span class="champ__libelle">Praticien ou centre (facultatif)</span>
+            <input class="champ__saisie" name="nom" type="text" maxlength="100">
+          </label>
+        </div>
+        <datalist id="suivi-specialites"></datalist>
+        <label class="champ">
+          <span class="champ__libelle">Ville (facultatif)</span>
+          <input class="champ__saisie" name="ville" type="text" maxlength="80">
+        </label>
+        <div class="champ-duo">
+          <label class="champ">
+            <span id="suivi-visite-libelle" class="champ__libelle">Dernière visite (facultatif)</span>
+            <input class="champ__saisie" name="visite" type="date">
+          </label>
+          <label class="champ">
+            <span class="champ__libelle">Note de cette visite (facultatif)</span>
+            <input class="champ__saisie" name="note" type="text" maxlength="200">
+          </label>
+        </div>
+        <div class="champ">
+          <label class="case">
+            <input type="checkbox" name="commune" checked>
+            <span>Suivre la fréquence de la spécialité</span>
+          </label>
+          <span id="suivi-frequence-aide" class="champ__aide"></span>
+          <div id="suivi-reglage" hidden></div>
+        </div>
+        <div id="suivi-visites-titre" class="champ" hidden>
+          <span class="champ__libelle">Visites passées</span>
+          <ul id="suivi-visites" class="visites"></ul>
+        </div>
+        <div class="dialogue__actions dialogue__actions--multi">
+          <button id="suivi-supprimer" type="button" class="bouton bouton--danger dialogue__retrait" hidden>Supprimer le suivi</button>
+          <button type="button" class="bouton bouton--discret" data-fermer>Annuler</button>
+          <button type="submit" class="bouton bouton--principal">Enregistrer</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="dialogue-prise-rdv" class="dialogue" aria-labelledby="titre-dialogue-prise-rdv">
+      <form id="formulaire-prise-rdv" class="formulaire" autocomplete="off">
+        <div>
+          <h2 id="titre-dialogue-prise-rdv" class="dialogue__titre" tabindex="-1" autofocus>Prendre rendez-vous</h2>
+          <p id="prise-rdv-suivi" class="dialogue__message"></p>
+        </div>
+        <ol class="etapes">
+          <li>
+            <strong>Réservez le premier créneau, même lointain</strong>
+            <p>Il vous garantit une date, vous pourrez l'avancer ensuite.</p>
+            <a id="prise-rdv-lien" class="bouton bouton--actif" target="_blank" rel="noopener noreferrer"><span class="bouton__libelle">Ouvrir Doctolib</span></a>
+            <p id="prise-rdv-aide" class="champ__aide">Ajoutez le lien du praticien avec « Modifier » pour ouvrir directement sa fiche.</p>
+          </li>
+          <li>
+            <strong>Notez la date obtenue</strong>
+            <div class="champ-duo etapes__date">
+              <label class="champ">
+                <span class="champ__libelle">Date</span>
+                <input class="champ__saisie" name="date" type="date" required>
+              </label>
+              <label class="champ">
+                <span class="champ__libelle">Heure (facultatif)</span>
+                <input class="champ__saisie" name="heure" type="time">
+              </label>
+            </div>
+          </li>
+          <li id="prise-rdv-attente">
+            <strong>Demandez un créneau plus tôt</strong>
+            <p>
+              Sur Doctolib, ouvrez votre rendez-vous et activez « Prendre rendez-vous plus tôt ? » si
+              le praticien le propose : Doctolib vous prévient dès qu'une place se libère.
+            </p>
+            <label class="case">
+              <input type="checkbox" name="listeAttente">
+              <span>C'est activé</span>
+            </label>
+          </li>
+        </ol>
+        <div class="dialogue__actions dialogue__actions--multi">
+          <button id="prise-rdv-annuler" type="button" class="bouton bouton--danger dialogue__retrait" hidden>Retirer ce rendez-vous</button>
+          <button type="button" class="bouton bouton--discret" data-fermer>Annuler</button>
+          <button type="submit" class="bouton bouton--principal">Enregistrer</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="dialogue-frequences" class="dialogue" aria-labelledby="titre-dialogue-frequences">
+      <div class="formulaire">
+        <h2 id="titre-dialogue-frequences" class="dialogue__titre" tabindex="-1" autofocus>Fréquences par spécialité</h2>
+        <p class="dialogue__message">
+          Des repères à ajuster avec votre praticien. Chaque changement s'applique aux suivis de la
+          spécialité, sauf à ceux qui ont leur propre réglage.
+        </p>
+        <ul id="frequences-liste" class="frequences"></ul>
+        <div class="dialogue__actions">
+          <button type="button" class="bouton bouton--principal" data-fermer>Terminé</button>
+        </div>
+      </div>
+    </dialog>
 
     <dialog id="dialogue-maladie" class="dialogue" aria-labelledby="titre-dialogue-maladie">
       <form id="formulaire-maladie" class="formulaire">
@@ -220,7 +361,7 @@
       </form>
     </dialog>
 
-    <p class="impression-pied">Données saisies et conservées sur l'appareil de l'utilisateur — MonSuiviOrdo</p>
+    <p class="impression-pied">Données saisies et conservées sur l'appareil de l'utilisateur — MonSuiviSanté</p>
 
     <!-- capture="environment" : appareil photo direct. Son absence : galerie / fichiers. -->
     <input id="champ-photo-maladie" type="file" accept="image/*" capture="environment" hidden>
@@ -320,11 +461,12 @@
       <form id="formulaire-rappels" class="formulaire" novalidate>
         <h2 id="titre-dialogue-rappels" class="dialogue__titre">
           <icone-tabler nom="cloche" taille="18"></icone-tabler>
-          <span class="dialogue__titre-texte">Rappels de prise</span>
+          <span class="dialogue__titre-texte">Rappels</span>
         </h2>
         <p class="dialogue__message">
-          Une notification à chaque moment de prise, application fermée. Le texte est chiffré sur cet
-          appareil : le serveur ne connaît que l'heure d'envoi, jamais les médicaments.
+          Une notification à chaque moment de prise, et quand il faut chercher un rendez-vous, même
+          application fermée. Le texte est chiffré sur cet appareil : le serveur ne connaît que
+          l'heure d'envoi, jamais les médicaments ni les praticiens.
         </p>
         <label class="moment moment--bloc">
           <input type="checkbox" name="actifs">
@@ -347,13 +489,13 @@
         <p id="message-confirmation" class="dialogue__message"></p>
         <div class="dialogue__actions">
           <button type="submit" value="annuler" class="bouton bouton--discret">Annuler</button>
-          <button type="submit" value="confirmer" class="bouton bouton--danger-plein">Remplacer</button>
+          <button type="submit" value="confirmer" id="bouton-confirmer" class="bouton bouton--danger-plein">Remplacer</button>
         </div>
       </form>
     </dialog>
 
     <div id="notifications" class="notifications" role="status" aria-live="polite"></div>
 
-    <script type="module" src="./assets/app.js?v=1.24.0"></script>
+    <script type="module" src="./assets/app.js?v=1.25.0"></script>
   </body>
 </html>

@@ -1,11 +1,11 @@
-/* MonSuiviOrdo — service worker : application disponible hors ligne. */
+/* MonSuiviSanté — service worker : application disponible hors ligne. */
 const RACINE = new URL("./", self.location).pathname;
 
 // La préprod (sous-dossier GitHub Pages) partage l'origine avec la prod : les
 // caches doivent donc être préfixés par le périmètre, sinon les deux versions
 // se marcheraient dessus.
 const PERIMETRE = RACINE.replace(/^\/+/, "").replace(/\/+$/, "").replace(/\//g, "-");
-const BASE_CACHE = "monsuiviordo-v1.24.0";
+const BASE_CACHE = "monsuiviordo-v1.25.0";
 // Préfixe des caches de CE périmètre : la prod (« monsuiviordo-v… ») ne touche
 // jamais aux caches de la préprod (« monsuiviordo-preprod@monsuiviordo-v… »).
 const PREFIXE_CACHE = PERIMETRE ? `${PERIMETRE}@monsuiviordo-v` : "monsuiviordo-v";
@@ -19,6 +19,8 @@ const FICHIERS_APPLICATION = [
   "./assets/app.js",
   "./assets/composants.js",
   "./assets/logique.js",
+  "./assets/rendez-vous.js",
+  "./assets/vue-rendez-vous.js",
   "./assets/barre-jour.js",
   "./assets/traitement-image.js",
   "./assets/scan.js",
@@ -146,7 +148,7 @@ self.addEventListener("fetch", (evenement) => {
   );
 });
 
-/* ------------------------------------------------------- rappels de prise */
+/* ---------------------------------------------------------------- rappels */
 
 const BASE_CLES = "monsuiviordo-rappels";
 const MAGASIN_CLES = "cles";
@@ -215,13 +217,15 @@ self.addEventListener("push", (evenement) => {
       } catch (erreur) {
         console.warn("Rappel illisible :", erreur);
       }
+      const surRendezVous = Boolean(rappel && rappel.vue === "rendez-vous");
       await self.registration.showNotification((rappel && rappel.titre) || "Rappel de prise", {
         body: (rappel && rappel.corps) || "Ouvre l'application pour voir tes prises.",
         icon: ICONE_RAPPEL,
         badge: PASTILLE_RAPPEL,
         lang: "fr",
-        tag: "prise",
-        data: { url: self.registration.scope }
+        // Un tag par sujet : un rendez-vous à chercher n'efface pas une prise.
+        tag: surRendezVous ? "rendez-vous" : "prise",
+        data: surRendezVous ? { url: `${self.registration.scope}#rendez-vous`, vue: "rendez-vous" } : { url: self.registration.scope }
       });
     })()
   );
@@ -234,7 +238,11 @@ self.addEventListener("notificationclick", (evenement) => {
     (async () => {
       const fenetres = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
       const ouverte = fenetres.find((client) => client.url.startsWith(self.registration.scope));
-      if (ouverte) return ouverte.focus();
+      if (ouverte) {
+        const vue = evenement.notification.data && evenement.notification.data.vue;
+        if (vue) ouverte.postMessage({ vue });
+        return ouverte.focus();
+      }
       return self.clients.openWindow(cible);
     })()
   );
