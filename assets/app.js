@@ -458,7 +458,7 @@ const ANCIENNE_MEMOIRE = 60; // jusqu'à la 1.23, elles étaient effacées au bo
 let vue = "jour";
 let jourAffiche = aujourdHuiISO();
 let prisesCochees = chargerPrises();
-const suiviDepuis = lireSuiviDepuis();
+let suiviDepuis = lireSuiviDepuis();
 
 // Bilan de chaque jour affiché par le ruban et le calendrier. Vidé dès qu'un
 // traitement ou une prise change ; changer de jour le réutilise.
@@ -509,6 +509,20 @@ function lireSuiviDepuis() {
 /** Premier jour dont les cases cochées sont encore gardées. */
 function limiteMemoire() {
   return ajouterJours(aujourdHuiISO(), -JOURS_MEMOIRE);
+}
+
+function estJourISO(jour) {
+  return typeof jour === "string" && /^\d{4}-\d{2}-\d{2}$/.test(jour) && ajouterJours(jour, 0) === jour;
+}
+
+function prisesConservees(historique) {
+  const limite = limiteMemoire();
+  const jours = Object.entries(historique).filter(([jour, prises]) =>
+    jour >= limite && estJourISO(jour) && Array.isArray(prises)
+  );
+  return Object.fromEntries(jours.map(([jour, prises]) => [
+    jour, [...new Set(prises.filter((cle) => typeof cle === "string" && cle.length > 0))]
+  ]));
 }
 
 function sauvegarderPrises() {
@@ -902,7 +916,7 @@ function exporter() {
     application: "MonSuiviSanté",
     version: 1,
     exporteLe: new Date().toISOString(),
-    donnees: { ...etat, rendezVous: rendezVous.lire() }
+    donnees: { ...etat, rendezVous: rendezVous.lire(), prisesCochees: prisesConservees(prisesCochees), suiviDepuis }
   };
   const blob = new Blob([JSON.stringify(charge, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
@@ -922,16 +936,26 @@ async function importer(fichier) {
     const brut = charge?.donnees ?? charge;
     const donnees = normaliserDonnees(brut);
     const aDesRendezVous = Boolean(brut?.rendezVous) && typeof brut.rendezVous === "object";
-    if (!donnees.maladies.length && !aDesRendezVous) {
+    const aUnHistorique = Object.hasOwn(brut ?? {}, "prisesCochees");
+    const historique = brut?.prisesCochees;
+    if (aUnHistorique && (!historique || typeof historique !== "object" || Array.isArray(historique))) {
+      notifier("L’historique des prises de cette sauvegarde est illisible.");
+      return;
+    }
+    if (!donnees.maladies.length && !aDesRendezVous && !aUnHistorique) {
       notifier("Cette sauvegarde ne contient aucun traitement ni suivi de rendez-vous.");
       return;
     }
     const message = aDesRendezVous
       ? "Remplacer vos traitements et suivis de rendez-vous par ceux de la sauvegarde ?"
       : "Remplacer vos traitements par ceux de la sauvegarde ? Vos suivis de rendez-vous seront conservés.";
-    const accord = await demanderConfirmation(message);
+    const messagePrises = aUnHistorique
+      ? "L’historique de vos prises sera aussi remplacé."
+      : "L’historique de vos prises sera conservé.";
+    const accord = await demanderConfirmation(`${message} ${messagePrises}`);
     if (!accord) return;
     if (aDesRendezVous && !rendezVous.restaurer(brut.rendezVous)) return;
+    if (aUnHistorique) restaurerPrises(historique, brut.suiviDepuis);
     etat = donnees;
     sauvegarder();
     rendre();
@@ -940,6 +964,16 @@ async function importer(fichier) {
     console.warn("Import impossible", erreur);
     notifier("Fichier illisible : sauvegarde au format JSON attendue.");
   }
+}
+
+function restaurerPrises(historique, repere) {
+  const prises = prisesConservees(historique);
+  const debutSuivi = estJourISO(repere) ? repere : ajouterJours(aujourdHuiISO(), -ANCIENNE_MEMOIRE);
+  window.localStorage.setItem(CLE_PRISES, JSON.stringify(prises));
+  window.localStorage.setItem(CLE_SUIVI_DEPUIS, debutSuivi);
+  prisesCochees = prises;
+  suiviDepuis = debutSuivi;
+  oublierBilans();
 }
 
 /* ------------------------------------------------------------------ scan d'ordonnance */
